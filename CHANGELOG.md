@@ -5,6 +5,48 @@ All notable changes to the TypeScript SDK are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] — 2026-11-28
+
+### Added
+
+- **`Agent.stream`.** `bot.stream(msg)` runs the same tool loop as
+  `bot.prompt(msg)` and streams each turn. It returns an `AgentStream`, an
+  async iterable of `AgentEvent` values told apart by `type`: `"text_delta"`
+  as each piece of text arrives, `"tool_call"` once the turn is complete and
+  before the tool runs, `"tool_result"` after the tool ran, and `"turn_end"`
+  with that turn's usage. After the loop, `response()` returns the same
+  Response `prompt` would return, with usage summed over the turns, and
+  `error()` returns any terminal error. The call's turns join the history only
+  when the stream completes; an error or a `break` leaves the history
+  unchanged and keeps the turns in `unsavedTurns`. Middleware sees the same
+  events as for `prompt`. It works on Chat Completions providers; on another
+  API shape it fails with a `ValidationError` that names the shape.
+- **`StreamError`.** A stream that cannot be read to a complete turn throws a
+  `StreamError` with a `kind`: `"too_large"`, `"incomplete"` or
+  `"malformed"`. It is exported beside `APIError`.
+
+### Changed
+
+These change the behaviour of `Text.stream`.
+
+- **Chat Completions streams report the whole response.** `response()` now
+  carries every usage dimension the provider reports (cache, reasoning and
+  cost as well as input and output), the response's `created` time, and the
+  finish reason, as `prompt` does.
+- **A Chat Completions stream must end with `[DONE]`.** A stream that ends
+  without `data: [DONE]`, or without the blank line after it, now fails with
+  `StreamError` kind `"incomplete"`. It succeeded before. Every live provider
+  we tested ends its streams this way.
+- **Server-sent events are read to the specification.** A `data:` field
+  without a space after the colon, CR line ends and a leading byte order mark
+  are now read. An event with no blank line after it at the end of the stream
+  is discarded. Invalid UTF-8 becomes U+FFFD.
+- **16 MiB limits.** A stream that sends more than 16 MiB without completing an
+  event, or whose rebuilt turn passes 16 MiB, fails with `StreamError` kind
+  `"too_large"`.
+- **Stopping a stream early cancels the response body** as well as the
+  request.
+
 ## [4.1.2] — 2026-11-26
 
 ### Fixed
