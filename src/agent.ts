@@ -5,8 +5,9 @@
 //   any throw after the call starts — a non-2xx response, a middleware veto,
 //   max iterations, a stopped stream — the history is what it was before the
 //   call. The error thrown is the one that stopped the call, and unsavedView()
-//   returns the turns the call made, tool results included (owner decision 2,
-//   F5).
+//   returns the complete turns the call made, tool results included (owner
+//   decision 2, F5): a trailing model turn with a tool call that has no result
+//   is dropped with the results it has (BUG-127).
 // @invariant tool execution failures never propagate out of the loop —
 //   they are surfaced as `"error: ..."` tool-result content so the LLM
 //   can recover (matches Go behaviour at go/agent.go:189).
@@ -17,7 +18,8 @@
 import { PROVIDERS, type ProviderSpec } from "./providers/providers.ts";
 import { APIError, ValidationError } from "./errors.ts";
 import { accumulateUsage, attachRaw, decodeResponse } from "./response.ts";
-import { responseToolCalls } from "./response_parts.ts";
+import { partsToolCalls, responseToolCalls } from "./response_parts.ts";
+import { wireShapeTurnRebuild } from "./providers/stream.ts";
 import {
   encodeChat,
   executeRequest,
@@ -156,6 +158,19 @@ export class Agent {
     hooks: StepHooks,
     options: SendOptions,
   ): Promise<PromptResponse> {
+    // Every call clears the unsaved turns of the call before, a call
+    // rejected here included (BUG-127).
+    this.unsaved = [];
+    // A streamed turn is replayed from the body its wire shape's turn-rebuild
+    // table rebuilds; a shape without a table has no turn to replay
+    // (ADR-111 AGS-001).
+    const shape = this.chatWireShape();
+    if (!wireShapeTurnRebuild(shape)) {
+      throw new ValidationError(
+        "chatWireShape",
+        `Agent.stream is not supported on wire shape ${shape}: it declares no stream turn-rebuild table`,
+      );
+    }
     return this.run(message, roundTrip, hooks, { ...this.options, ...options });
   }
 
@@ -195,33 +210,40 @@ export class Agent {
       total: undefined,
     };
     const maxIters = options.maxToolIterations ?? DEFAULT_MAX_TOOL_ITERATIONS;
+    let final: { response: PromptResponse; usage: Usage } | undefined;
     try {
-      for (let i = 0; i < maxIters; i++) {
-        const response = await this.step(call, roundTrip, hooks, options);
-        if (response) {
-          this.history = [...history, ...call.turns];
-          return response;
-        }
+      for (let i = 0; i < maxIters && !final; i++) {
+        final = await this.step(call, roundTrip, hooks, options);
       }
-      throw new Error(`max tool iterations (${maxIters}) reached`);
+      if (!final) throw new Error(`max tool iterations (${maxIters}) reached`);
     } catch (err) {
-      this.unsaved = call.turns;
+      this.unsaved = completeTurns(call.turns);
       throw err;
     }
+    // The call has succeeded: it saves its history before the last turn_end,
+    // so a caller that stops at that event keeps the call (BUG-127 rule 3).
+    this.history = [...history, ...call.turns];
+    try {
+      await hooks.turnEnd?.(final.usage);
+    } catch {
+      // A stop at the last event stops nothing: the call is complete.
+    }
+    return final.response;
   }
 
   // step is one provider round trip plus the tool runs that turn needs
   // (ADR-111 STEP-001). It sends the history and the call's turns so far,
   // appends each new turn to call.turns, and adds the turn's usage to
-  // call.total. It returns the final Response when the turn called no tool,
-  // and undefined when the loop goes on. Errors are thrown to the caller
+  // call.total. It returns the final Response and the turn's usage when the
+  // turn called no tool, and undefined when the loop goes on; run reports the
+  // last turn_end once the history is saved. Errors are thrown to the caller
   // (STEP-003); the options, abort signal included, come per call (STEP-002).
   private async step(
     call: AgentCall,
     roundTrip: RoundTrip,
     hooks: StepHooks,
     options: AgentSendOptions,
-  ): Promise<PromptResponse | undefined> {
+  ): Promise<{ response: PromptResponse; usage: Usage } | undefined> {
     const { cfg, prepared, history, turns } = call;
     const mw = options.middleware;
     // The shared encoder (ADR-026 PIPE-001, ADR-098 RQC-001, RQC-017): the
@@ -291,12 +313,14 @@ export class Agent {
       turns.push({ role: "tool", parts: [{ toolResult: result }] });
       await hooks.toolResult?.(result);
     }
-    await hooks.turnEnd?.(decoded.usage);
-    if (calls.length > 0) return undefined;
+    if (calls.length > 0) {
+      await hooks.turnEnd?.(decoded.usage);
+      return undefined;
+    }
     // The terminal Response is the decoder's, with the loop's usage total
     // (ADR-076 SYM-004: one reader).
     const result: PromptResponse = { ...decoded, usage: call.total ?? {} };
-    return attachRaw(result, respText, !!options.raw);
+    return { response: attachRaw(result, respText, !!options.raw), usage: decoded.usage };
   }
 
   // runTool runs one tool call between its tool_call middleware events. A
@@ -363,6 +387,19 @@ async function sendOneShot(
 // sends "" as before ADR-100, and matches the other SDKs' agent history.
 function textParts(text: string): Part[] {
   return text ? [{ text }] : [];
+}
+
+// completeTurns is a failed call's turns without a trailing model turn that
+// is not complete: one with a tool call that has no result yet. That turn
+// goes with the results it already has, so the unsaved turns are always valid
+// to send (BUG-127, owner decision 2026-11-28). The tools that ran are not
+// undone.
+function completeTurns(turns: Message[]): Message[] {
+  const last = turns.findLastIndex((m) => m.role === "assistant");
+  if (last < 0) return turns;
+  const calls = partsToolCalls(turns[last]!.parts).length;
+  const results = turns.length - 1 - last;
+  return results < calls ? turns.slice(0, last) : turns;
 }
 
 // copyMessages copies the outer array and each parts array.

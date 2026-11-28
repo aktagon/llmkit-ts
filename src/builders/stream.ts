@@ -168,15 +168,23 @@ export function textStream(b: Text, msg: string): TextStream {
  * the producer stops at its next push; the fetch and the body reader see the
  * same signal. The consumer's break returns after the producer has unwound.
  * AbortError from that stop is clean cancellation, not an error.
+ *
+ * With `handover`, a push returns only once the consumer has taken the item:
+ * it asked for the next one. The producer never runs ahead of the consumer,
+ * so a stop at an item means the work after that item never starts. The
+ * agent stream uses it; Text.stream keeps the queue.
  */
 export async function* bridge<T, R>(
   produce: (push: (item: T) => Promise<void>, signal: AbortSignal) => Promise<R>,
   settle: (result: R | null, err: Error | null) => void,
+  handover = false,
 ): AsyncGenerator<T, void, undefined> {
   const ac = new AbortController();
   const queue: T[] = [];
   let consumerWaiter: (() => void) | null = null;
   let producerWaiter: (() => void) | null = null;
+  // An item yielded to the consumer that it has not taken yet.
+  let inHand = false;
   let done = false;
   let error: Error | null = null;
   let result: R | null = null;
@@ -195,7 +203,7 @@ export async function* bridge<T, R>(
     ac.signal.throwIfAborted();
     queue.push(item);
     wakeConsumer();
-    while (queue.length >= STREAM_QUEUE_MAX) {
+    while (queue.length >= STREAM_QUEUE_MAX || (handover && (queue.length > 0 || inHand))) {
       await new Promise<void>((resolve) => {
         producerWaiter = resolve;
       });
@@ -224,7 +232,11 @@ export async function* bridge<T, R>(
       if (queue.length > 0) {
         const item = queue.shift() as T;
         wakeProducer();
+        inHand = true;
         yield item;
+        // The consumer asked for the next item: it has taken this one.
+        inHand = false;
+        wakeProducer();
         continue;
       }
       if (done) {
