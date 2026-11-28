@@ -34,7 +34,7 @@ import { openStream, readStream, streamResponse, streamSpec } from "../stream_re
 // for cross-SDK consistency. A hostile or buggy provider streaming
 // faster than the consumer drains will block at this ceiling
 // instead of growing the queue unboundedly.
-export const STREAM_QUEUE_MAX = 64;
+const STREAM_QUEUE_MAX = 64;
 
 async function runStream(
   provider: Provider,
@@ -165,8 +165,9 @@ export function textStream(b: Text, msg: string): TextStream {
  *
  * When the consumer stops early, the producer's signal aborts. A push that
  * waits for room, or comes after the stop, then throws the abort reason, so
- * the producer stops at its next push. AbortError from that stop is clean
- * cancellation, not an error.
+ * the producer stops at its next push; the fetch and the body reader see the
+ * same signal. The consumer's break returns after the producer has unwound.
+ * AbortError from that stop is clean cancellation, not an error.
  */
 export async function* bridge<T, R>(
   produce: (push: (item: T) => Promise<void>, signal: AbortSignal) => Promise<R>,
@@ -202,7 +203,7 @@ export async function* bridge<T, R>(
     }
   };
 
-  produce(push, ac.signal).then(
+  const settled = produce(push, ac.signal).then(
     (r) => {
       result = r;
       done = true;
@@ -238,6 +239,9 @@ export async function* bridge<T, R>(
     if (!done) {
       ac.abort();
       wakeProducer();
+      // The consumer's break returns once the producer has unwound, so what
+      // the producer leaves behind (an agent's unsaved turns) is in place.
+      await settled;
     }
     // Iteration ended (normal completion, error, or break): publish whatever
     // the producer produced to the trailing-handle slots.
