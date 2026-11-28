@@ -47,6 +47,9 @@ These change the behaviour of `Text.stream`.
   `"too_large"`.
 - **Stopping a stream early cancels the response body** as well as the
   request.
+- **Node.js 22 or later.** `engines.node` is now `">=22"`, up from
+  `">=18"`. Node.js 18 and 20 are past end of life; Node.js 22 is the
+  oldest LTS line still supported.
 
 ## [4.1.2] — 2026-11-26
 
