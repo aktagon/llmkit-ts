@@ -56,7 +56,7 @@ import { textPrompt, textSetRequest } from "./text.ts";
 import { transcriptionSubmit, transcriptionTranscribe } from "./transcription.ts";
 import { uploadRun } from "./upload.ts";
 import { videoPreviewRequest, videoResume, videoSubmit } from "./video.ts";
-import type { AgentState } from "./agent.ts";
+import type { AgentState, AgentStream } from "./agent.ts";
 import type { TextStream } from "./stream.ts";
 
 import { Models, Providers } from "./catalogue.ts";
