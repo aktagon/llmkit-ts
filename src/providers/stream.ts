@@ -645,6 +645,7 @@ const WIRE_SHAPE_TURN_REBUILDS: Record<string, readonly TurnRebuildRow[]> = {
   ChatOpenAI: [
     { frame: "", slotKey: "", source: "id", target: "id", mode: "set-once", default: "" },
     { frame: "", slotKey: "", source: "model", target: "model", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "created", target: "created", mode: "set-once", default: "" },
     { frame: "", slotKey: "", source: "choices[0].delta.role", target: "choices[0].message.role", mode: "set-once", default: "" },
     { frame: "", slotKey: "", source: "choices[0].delta.content", target: "choices[0].message.content", mode: "append-string", default: "null" },
     { frame: "", slotKey: "", source: "choices[0].delta.refusal", target: "choices[0].message.refusal", mode: "append-string", default: "" },
