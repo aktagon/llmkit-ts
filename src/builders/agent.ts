@@ -19,9 +19,7 @@
 
 import { Agent as LegacyAgent, type AgentSendOptions, type RoundTrip } from "../agent.ts";
 import { checkCacheTTL } from "../caching.ts";
-import { ValidationError } from "../errors.ts";
 import type { ProviderName } from "../providers/providers.ts";
-import { wireShapeTurnRebuild } from "../providers/stream.ts";
 import type { Message, ToolCall, ToolDefinition, ToolResult } from "../structs.ts";
 import type { Provider, Request, Response, Tool, Usage } from "../types.ts";
 import { openStream, readStream, streamResponse, streamSpec } from "../stream_reader.ts";
@@ -128,11 +126,14 @@ export function agentMessages(b: Agent): readonly Message[] {
 }
 
 // HANDOFF-105 F5, owner decision 2: bot.unsavedTurns returns the turns of the
-// last .prompt() call when it failed, in order: the user turn, then each
-// assistant turn and tool result the call made. A failed call leaves the
+// last .prompt() or .stream() call when it failed or was stopped, in order:
+// the user turn, then each complete assistant turn and its tool results. A
+// model turn whose tool calls do not all have a result yet is left out with
+// the results it has, so the turns are always valid to send (BUG-127). A tool
+// that ran is not undone: a retry runs it again. A failed call leaves the
 // history as it was, so these turns are in no history. Empty after a call that
 // succeeded, after a call rejected before it started, and before the first
-// .prompt() call. Copied as bot.messages is.
+// call. Copied as bot.messages is.
 export function agentUnsavedTurns(b: Agent): readonly Message[] {
   if (!b._state) return [];
   return b._state.agent.unsavedView();
@@ -160,9 +161,16 @@ export type AgentEvent =
  * final Response, the one `prompt` would return (usage summed over the
  * turns), and `error()` returns any terminal error.
  *
- * The call's turns join the history only when the stream completes. An
- * error, or a `break` out of the loop, leaves the history unchanged and keeps
- * the turns in `unsavedTurns`, as a failed `prompt` does.
+ * Events are handed over one at a time: the agent goes on only when the loop
+ * asks for the next event. A tool runs only after the loop has taken its
+ * `tool_call` event, so a `break` at that event means the tool never runs.
+ *
+ * The call's turns join the history just before the last `turn_end`, so a
+ * `break` at that event keeps the call. An error, or a `break` before it,
+ * leaves the history unchanged and keeps the complete turns in
+ * `unsavedTurns`, as a failed `prompt` does: a model turn whose tool calls do
+ * not all have a result is left out with the results it has. Tools that ran
+ * are not undone, so a retry runs them again.
  *
  * @example
  *   const s = bot.stream("Weather in Paris?");
@@ -201,6 +209,9 @@ export class AgentStream implements AsyncIterable<AgentEvent> {
         if (this.#resp === null) this.#resp = resp;
         if (this.#err === null) this.#err = err;
       },
+      // One event at a time: a tool runs only after the caller has taken its
+      // tool_call event (BUG-127).
+      true,
     );
   }
 
@@ -208,16 +219,6 @@ export class AgentStream implements AsyncIterable<AgentEvent> {
     const b = this.#builder;
     if (!b._state) b._state = initAgent(b);
     const agent = b._state.agent;
-    // A streamed turn is replayed from the body its wire shape's turn-rebuild
-    // table rebuilds; a shape without a table has no turn to replay
-    // (ADR-111 AGS-001).
-    const shape = agent.chatWireShape();
-    if (!wireShapeTurnRebuild(shape)) {
-      throw new ValidationError(
-        "chatWireShape",
-        `Agent.stream is not supported on wire shape ${shape}: it declares no stream turn-rebuild table`,
-      );
-    }
     const roundTrip: RoundTrip = async (provider, cfg, model, body, headers, options) => {
       const spec = streamSpec(provider.name, cfg);
       const stream = await openStream(provider, cfg, spec, model, body, headers, options);

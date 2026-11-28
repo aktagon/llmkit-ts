@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before the tool runs, `"tool_result"` after the tool ran, and `"turn_end"`
   with that turn's usage. After the loop, `response()` returns the same
   Response `prompt` would return, with usage summed over the turns, and
-  `error()` returns any terminal error. The call's turns join the history only
-  when the stream completes; an error or a `break` leaves the history
-  unchanged and keeps the turns in `unsavedTurns`. Middleware sees the same
+  `error()` returns any terminal error. Events are handed over one at a time:
+  a tool runs only after the loop has taken its `"tool_call"` event, so a
+  `break` at that event means the tool never runs. The call's turns join the
+  history just before the last `"turn_end"`, so a `break` at that event keeps
+  the call. An error, or a `break` before it, leaves the history unchanged and
+  keeps the complete turns in `unsavedTurns`. Middleware sees the same
   events as for `prompt`. It works on Chat Completions providers; on another
   API shape it fails with a `ValidationError` that names the shape.
 - **`StreamError`.** A stream that cannot be read to a complete turn throws a
@@ -47,6 +50,12 @@ These change the behaviour of `Text.stream`.
   `"too_large"`.
 - **Stopping a stream early cancels the response body** as well as the
   request.
+- **`unsavedTurns` holds only complete turns.** After an `Agent.prompt` or
+  `Agent.stream` call fails or is stopped, a model turn whose tool calls do
+  not all have a result is left out, together with the results it already
+  has. Before, such a turn was kept, and OpenAI rejects a history that holds
+  it with a 400. The turns left are always valid to send. A tool that already ran
+  is not undone, so a retry runs it again.
 - **Node.js 22 or later.** `engines.node` is now `">=22"`, up from
   `">=18"`. Node.js 18 and 20 are past end of life; Node.js 22 is the
   oldest LTS line still supported.
