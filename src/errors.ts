@@ -18,6 +18,34 @@ export class APIError extends Error {
   }
 }
 
+/** The ways a stream can fail on its own terms, apart from an API error. */
+export type StreamErrorKind = "too_large" | "incomplete" | "malformed";
+
+/**
+ * StreamError reports a stream that could not be read to a complete turn.
+ * Branch on `kind`:
+ *
+ * - `"too_large"`: the stream passed a 16 MiB limit, either on the bytes
+ *   received without a complete event or on the size of the rebuilt turn.
+ * - `"incomplete"`: the stream ended before the provider's end-of-stream
+ *   signal arrived.
+ * - `"malformed"`: the stream's fragments do not form one turn, for example
+ *   two different values for a field that is sent once.
+ *
+ *   try { for await (const ev of bot.stream("hi")) { ... } } catch (e) {
+ *     if (e instanceof StreamError && e.kind === "incomplete") { ... }
+ *   }
+ */
+export class StreamError extends Error {
+  constructor(
+    public readonly kind: StreamErrorKind,
+    message: string,
+  ) {
+    super(`stream ${kind}: ${message}`);
+    this.name = "StreamError";
+  }
+}
+
 export class ValidationError extends Error {
   constructor(
     public readonly field: string,
