@@ -65,7 +65,9 @@ export type {
 // Client.supports query).
 export { Capabilities } from "./types.ts";
 export type { Capability } from "./types.ts";
-export { APIError, ValidationError, PollTimeoutError, VideoDeleteError } from "./errors.ts";
+export { APIError, ValidationError, PollTimeoutError, VideoDeleteError, StreamError } from "./errors.ts";
+// StreamError.kind (ADR-111 TRB-006).
+export type { StreamErrorKind } from "./errors.ts";
 // Symmetric response codec (ADR-076): the keyless, IO-free pair that translates
 // a provider response body to the canonical Response and back. decodeResponse
 // is the same reader the send paths call (SYM-004); encodeResponse is its
@@ -152,6 +154,8 @@ export type {
 } from "./builders/index.ts";
 export type { Models, Providers, ScopedModels } from "./builders/catalogue.ts";
 export type { TextStream } from "./builders/stream.ts";
+// Agent.stream()'s return and the events it yields (ADR-111 AGS-002).
+export type { AgentStream, AgentEvent } from "./builders/agent.ts";
 export type { BatchOptions } from "./batch.ts";
 // The poll policy VideoHandle.wait and TranscriptionHandle.wait take
 // (ADR-104 PUB-009).

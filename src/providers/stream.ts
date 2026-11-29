@@ -410,7 +410,9 @@ const STREAMS: Partial<Record<ProviderName, StreamDef>> = {
     usageOptIn: false,
     finalEvents: [],
     finalBodyPath: "",
-    errorEvents: [],
+    errorEvents: [
+      { event: "", codePath: "error.metadata.error_type", messagePath: "error.message" },
+    ],
     retryableErrorCodes: [],
   },
   perplexity: {
@@ -620,4 +622,53 @@ const WIRE_SHAPE_STREAM_RESPONSE_MODEL_PATHS: Record<string, string> = {
  * (ADR-099 CRF-014). */
 export function wireShapeStreamResponseModelPath(chatWireShape: string): string {
   return WIRE_SHAPE_STREAM_RESPONSE_MODEL_PATHS[chatWireShape] ?? "";
+}
+
+/** How a turn-rebuild row writes its source value (TurnRebuildMode). */
+export type TurnRebuildMode = "set-once" | "append-string" | "final-body";
+
+/** One row of a wire shape's stream turn-rebuild table (ADR-111): copy one
+ * field of a matching SSE frame into the rebuilt one-shot body. */
+export interface TurnRebuildRow {
+  /** SSE event name the row reads; "" for every data frame. */
+  frame: string;
+  /** Path to the slot key through the frame's slot array; "" for none. */
+  slotKey: string;
+  source: string;
+  target: string;
+  mode: TurnRebuildMode;
+  /** JSON text written when no frame set the target; "" for none. */
+  default: string;
+}
+
+const WIRE_SHAPE_TURN_REBUILDS: Record<string, readonly TurnRebuildRow[]> = {
+  ChatOpenAI: [
+    { frame: "", slotKey: "", source: "id", target: "id", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "model", target: "model", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "created", target: "created", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "choices[0].delta.role", target: "choices[0].message.role", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "choices[0].delta.content", target: "choices[0].message.content", mode: "append-string", default: "null" },
+    { frame: "", slotKey: "", source: "choices[0].delta.refusal", target: "choices[0].message.refusal", mode: "append-string", default: "" },
+    { frame: "", slotKey: "", source: "choices[0].delta.reasoning", target: "choices[0].message.reasoning", mode: "append-string", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].type", target: "choices[0].message.reasoning_details[].type", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].text", target: "choices[0].message.reasoning_details[].text", mode: "append-string", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].summary", target: "choices[0].message.reasoning_details[].summary", mode: "append-string", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].data", target: "choices[0].message.reasoning_details[].data", mode: "append-string", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].signature", target: "choices[0].message.reasoning_details[].signature", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].id", target: "choices[0].message.reasoning_details[].id", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].format", target: "choices[0].message.reasoning_details[].format", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.reasoning_details[].index", source: "choices[0].delta.reasoning_details[].index", target: "choices[0].message.reasoning_details[].index", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.tool_calls[].index", source: "choices[0].delta.tool_calls[].id", target: "choices[0].message.tool_calls[].id", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.tool_calls[].index", source: "choices[0].delta.tool_calls[].type", target: "choices[0].message.tool_calls[].type", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.tool_calls[].index", source: "choices[0].delta.tool_calls[].function.name", target: "choices[0].message.tool_calls[].function.name", mode: "set-once", default: "" },
+    { frame: "", slotKey: "choices[0].delta.tool_calls[].index", source: "choices[0].delta.tool_calls[].function.arguments", target: "choices[0].message.tool_calls[].function.arguments", mode: "append-string", default: "" },
+    { frame: "", slotKey: "", source: "choices[0].finish_reason", target: "choices[0].finish_reason", mode: "set-once", default: "" },
+    { frame: "", slotKey: "", source: "usage", target: "usage", mode: "final-body", default: "" },
+  ],
+};
+
+/** The stream turn-rebuild table a chat wire shape declares, or undefined
+ * when its streams are read by the stream locators alone. */
+export function wireShapeTurnRebuild(chatWireShape: string): readonly TurnRebuildRow[] | undefined {
+  return WIRE_SHAPE_TURN_REBUILDS[chatWireShape];
 }

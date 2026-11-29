@@ -46,7 +46,7 @@ function clone<T extends object>(b: T): T {
 export const DEFAULT_TIMEOUT_MS = 600000;
 
 import { saveHistory, loadHistory } from "../wire.ts";
-import { agentMessages, agentPrompt, agentReset, agentUnsavedTurns } from "./agent.ts";
+import { agentMessages, agentPrompt, agentReset, agentStream, agentUnsavedTurns } from "./agent.ts";
 import { textBatch } from "./batch.ts";
 import { imageGenerate, imagePreviewRequest } from "./image.ts";
 import { musicGenerate, musicPreviewRequest } from "./music.ts";
@@ -56,7 +56,7 @@ import { textPrompt, textSetRequest } from "./text.ts";
 import { transcriptionSubmit, transcriptionTranscribe } from "./transcription.ts";
 import { uploadRun } from "./upload.ts";
 import { videoPreviewRequest, videoResume, videoSubmit } from "./video.ts";
-import type { AgentState } from "./agent.ts";
+import type { AgentState, AgentStream } from "./agent.ts";
 import type { TextStream } from "./stream.ts";
 
 import { Models, Providers } from "./catalogue.ts";
@@ -588,6 +588,9 @@ export class Agent {
   }
   async prompt(msg: string): Promise<Response> {
     return agentPrompt(this, msg);
+  }
+  stream(msg: string): AgentStream {
+    return agentStream(this, msg);
   }
   reset(): void {
     return agentReset(this);
