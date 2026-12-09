@@ -26,6 +26,7 @@ export const compiledInModels: ModelInfo[] = [
   { id: "gemini-3.5-flash-lite", provider: { name: "google", apiKey: "" }, capabilities: [Capabilities.ChatCompletion, Capabilities.ToolCalling, Capabilities.Reasoning], displayName: "Gemini 3.5 Flash-Lite", description: "Stable version of Gemini 3.5 Flash-Lite", contextWindow: 1048576, maxOutput: 65536 },
   { id: "gemini-3.8-flash", provider: { name: "google", apiKey: "" }, capabilities: [Capabilities.ChatCompletion, Capabilities.ToolCalling, Capabilities.Reasoning], displayName: "Gemini 3.8 Flash", description: "Stable version of Gemini 3.8 Flash", contextWindow: 1048576, maxOutput: 65536 },
   { id: "gemini-nano-banana-2.1", provider: { name: "google", apiKey: "" }, capabilities: [Capabilities.ImageGeneration], displayName: "Nano Banana 2.1", description: "Gemini Nano Banana 2.1", contextWindow: 131072, maxOutput: 32768 },
+  { id: "gemini-nano-banana-3", provider: { name: "google", apiKey: "" }, capabilities: [Capabilities.ImageGeneration], displayName: "Nano Banana 3", description: "Gemini Nano Banana 3", contextWindow: 131072, maxOutput: 65536 },
   { id: "gpt-4o", provider: { name: "openai", apiKey: "" }, capabilities: [Capabilities.ChatCompletion, Capabilities.ToolCalling] },
   { id: "gpt-4o-mini", provider: { name: "openai", apiKey: "" }, capabilities: [Capabilities.ChatCompletion, Capabilities.ToolCalling] },
   { id: "gpt-5", provider: { name: "openai", apiKey: "" }, capabilities: [Capabilities.ChatCompletion, Capabilities.ToolCalling, Capabilities.Reasoning] },
@@ -55,6 +56,7 @@ export const ontologyCapabilities: Record<string, Record<string, Capability[]>> 
     "gemini-3.5-flash-lite": [Capabilities.ChatCompletion, Capabilities.ToolCalling, Capabilities.Reasoning],
     "gemini-3.8-flash": [Capabilities.ChatCompletion, Capabilities.ToolCalling, Capabilities.Reasoning],
     "gemini-nano-banana-2.1": [Capabilities.ImageGeneration],
+    "gemini-nano-banana-3": [Capabilities.ImageGeneration],
   },
   "openai": {
     "gpt-4o": [Capabilities.ChatCompletion, Capabilities.ToolCalling],

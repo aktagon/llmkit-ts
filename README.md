@@ -216,11 +216,13 @@ Provider knobs are typed chain methods on the `Image` builder:
 | -------------------- | --------------------------- | ---------------- |
 | `.quality(s)`        | OpenAI gpt-image-\*         | `quality`        |
 | `.outputFormat(s)`   | OpenAI gpt-image-\*         | `output_format`  |
-| `.background(s)`     | OpenAI gpt-image-\*         | `background`     |
+| `.background(s)`     | OpenAI + Google             | `background`     |
 | `.count(n)`          | OpenAI + xAI Grok           | `n`              |
 | `.mask(mime, bytes)` | OpenAI gpt-image-\* (edits) | multipart `mask` |
 
 The chain validates per provider — calling `.quality(...)` on a Google or xAI builder rejects with `ValidationError` immediately, no HTTP round-trip. Knobs without typed methods (OpenAI: `output_compression`, `moderation`) remain reachable via `.extraFields(...)`, which is unvalidated and freeform.
+
+`.background(s)` takes the provider's own values. OpenAI takes `transparent`, `opaque` or `auto`. Google takes `TRANSPARENT`, `OPAQUE` or `AUTO`, sends them as `imageConfig.background`, and documents the setting for `gemini-nano-banana-3`.
 
 ```ts
 import { openai } from "@aktagon/llmkit-ts";

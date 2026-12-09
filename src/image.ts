@@ -87,7 +87,10 @@ export interface ImageOptions {
   quality?: string;
   /** OpenAI gpt-image-* output MIME format (png|webp|jpeg). */
   outputFormat?: string;
-  /** OpenAI gpt-image-* background treatment (transparent|opaque|auto). */
+  /** Background treatment, in the provider's own spelling: OpenAI
+   * gpt-image-* takes transparent|opaque|auto; Google generateContent takes
+   * AUTO|TRANSPARENT|OPAQUE as imageConfig.background (documented for
+   * gemini-nano-banana-3). */
   background?: string;
   /** Number of images to generate; wire field `n`. OpenAI + xAI Grok. */
   count?: number | bigint;
@@ -276,8 +279,9 @@ function prepareImage(
     partsCarry(imageCount, "WithReferenceImages"),
   );
 
-  // Per-request-shape knob validation. Quality/OutputFormat/Background are
-  // OpenAI-only on the wire; Count (n) is OpenAI + xAI + Recraft;
+  // Per-request-shape knob validation. Quality/OutputFormat are OpenAI-only
+  // on the wire; Background is OpenAI + Google; Count (n) is OpenAI + xAI +
+  // Recraft;
   // Mask rides only the OpenAI multipart edits body. Mirrors go/image.go.
   if (options.mask !== undefined && variant.shape !== "MultipartForm") {
     if (variant.shape === "JSONGenerationsOpenAI") {
@@ -297,14 +301,10 @@ function prepareImage(
         "output_format",
         `not supported by ${provider.name}`,
       );
-    if (options.background !== undefined)
-      throw new ValidationError(
-        "background",
-        `not supported by ${provider.name}`,
-      );
     if (options.count !== undefined)
       throw new ValidationError("count", `not supported by ${provider.name}`);
-    // safetySettings valid for InlineParts (Google); wired in buildImageBody
+    // background and safetySettings are valid for InlineParts (Google);
+    // wired in buildImageBody
   } else if (shape === "JSONInlineRefs") {
     if (options.quality !== undefined)
       throw new ValidationError("quality", `not supported by ${provider.name}`);
@@ -692,6 +692,7 @@ function buildImageBody(
   const imgConfig: Record<string, unknown> = {};
   if (options.aspectRatio) imgConfig.aspectRatio = options.aspectRatio;
   if (options.imageSize) imgConfig.imageSize = options.imageSize;
+  if (options.background) imgConfig.background = options.background;
   if (Object.keys(imgConfig).length > 0) {
     generationConfig.imageConfig = imgConfig;
   }
