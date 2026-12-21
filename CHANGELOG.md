@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `?key=` query parameter, which proxies, load balancers and request logs
   record. No API changed, and callers change nothing.
 
+### Fixed
+
+- **A base URL that ends in `/` no longer produces `//` in the request path.**
+  A client configured with `https://gateway.example/proxy/` sent requests to
+  `/proxy//v1/...`. Every request now joins the base URL and the path with
+  one slash.
+
 ## [4.2.0] — 2026-11-29
 
 ### Added

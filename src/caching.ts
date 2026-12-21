@@ -17,7 +17,7 @@ import { mergeCallerHeaders, type SendOptions } from "./request.ts";
 import { firePost, firePre } from "./middleware.ts";
 import type { Event } from "./providers/middleware.ts";
 import type { Provider } from "./types.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 
 // applyCaching applies the provider's caching mode to an encoded body. model is
 // the request's resolved model: a resource cache is created for it.
@@ -126,7 +126,7 @@ async function applyResource(
       contents: [{ role: "user", parts: [{ text: "cache" }] }],
     };
 
-    const baseUrl = provider.baseUrl || cfg.baseUrl;
+    const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
     let createUrl = baseUrl + lc.createEndpoint;
     const headers: Record<string, string> = {
       "content-type": "application/json",

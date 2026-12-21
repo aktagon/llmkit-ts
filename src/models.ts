@@ -34,7 +34,7 @@ import {
 } from "./providers/speech_gen.ts";
 import { videoGenConfig, type VideoModelDef } from "./providers/video_gen.ts";
 import { firePre, firePost } from "./middleware.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { ValidationError } from "./errors.ts";
 import {
   parseAnthropicModelsResponse,
@@ -384,7 +384,7 @@ export function buildCatalogueUrl(
   pcfg: ProviderSpec,
   endpoint: string,
 ): string {
-  const base = provider.baseUrl || pcfg.baseUrl;
+  const base = baseUrlOverride(provider) || pcfg.baseUrl;
   let url = base + endpoint;
   if (pcfg.authScheme === "QueryParamKey" && pcfg.authQueryParam) {
     const sep = url.includes("?") ? "&" : "?";

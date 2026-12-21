@@ -17,7 +17,7 @@ import { writeJson } from "./json_text.ts";
 import { APIError, ValidationError } from "./errors.ts";
 import { checkPartKinds, hasPart } from "./part_kinds.ts";
 import { partsCarry, selectRequestVariant } from "./request_variant.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { extractIntPath, optIntPath } from "./paths.ts";
 import { decodeCost } from "./response.ts";
 import { buildAuthHeaders } from "./request.ts";
@@ -389,7 +389,7 @@ function prepareImage(
 // JSON body is serialized here, once, so the preview and the send share it.
 function buildImageWire(prepared: PreparedImage): ImageWire {
   const { provider, request, options, cfg, parts, variant } = prepared;
-  const baseUrl = provider.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   const authHeaders = buildAuthHeaders(provider, cfg);
 
   // URL: base + the variant's endpoint, or the provider's main endpoint

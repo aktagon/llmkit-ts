@@ -6,7 +6,7 @@ import { buildAuthHeaders, resolveModel } from "./request.ts";
 import { firePost, firePre } from "./middleware.ts";
 import type { Event, MiddlewareFn } from "./providers/middleware.ts";
 import type { File as LLMFile, Provider } from "./types.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { encodeMultipart, type MultipartField } from "./multipart.ts";
 
 export interface UploadOptions {
@@ -47,7 +47,7 @@ export async function uploadFile(
   const start = performance.now();
 
   try {
-    const baseUrl = provider.baseUrl || cfg.baseUrl;
+    const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
     let uploadUrl = baseUrl + fu.endpoint;
     if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
       uploadUrl = `${uploadUrl}?${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;

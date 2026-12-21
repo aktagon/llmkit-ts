@@ -25,7 +25,7 @@ import { APIError, ValidationError, VideoDeleteError } from "../errors.ts";
 import { checkPartKinds, hasPart } from "../part_kinds.ts";
 import type { CarriedInput, RequestVariant } from "../providers/image_gen.ts";
 import { selectRequestVariant } from "../request_variant.ts";
-import { sendHTTP } from "../http.ts";
+import { sendHTTP, baseUrlOverride } from "../http.ts";
 import { buildAuthHeaders } from "../request.ts";
 import { optIntPath } from "../paths.ts";
 import { decodeCost } from "../response.ts";
@@ -641,7 +641,8 @@ function videoBaseUrl(
   cfg: ProviderSpec,
   vgCfg: VideoGenDef,
 ): string {
-  if (provider.baseUrl) return provider.baseUrl;
+  const override = baseUrlOverride(provider);
+  if (override) return override;
   let base = vgCfg.videoBaseUrl || cfg.baseUrl;
   // SigV4 hosts carry a {region} placeholder (Bedrock:
   // bedrock-runtime.{region}.amazonaws.com) resolved from the region env var;
