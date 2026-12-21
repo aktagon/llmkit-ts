@@ -91,6 +91,8 @@ export type { JobFailureCode } from "./providers/batch.ts";
 // The canonical finish reason (ADR-099 CRF-001): Response.finishReason.
 export type { FinishReason } from "./providers/providers.ts";
 export type { Tool } from "./types.ts";
+// The per-call options every sending call takes last: `{ signal }` (BUG-064).
+export type { CallOptions } from "./call_options.ts";
 export type {
   ImageResponse,
   ImageData,

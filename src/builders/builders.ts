@@ -7,6 +7,7 @@
 // Phase 4 will move the surface into the main llmkit module once the
 // legacy functional API is deleted.
 
+import type { CallOptions, ListCallArgs } from "../call_options.ts";
 import type { Capability, SpeechLine, SpeechSpeaker, Tool } from "../types.ts";
 import type { Part } from "../image.ts";
 import type { AudioData, File, ImageData, ImageHints, ImageResponse, LiveResult, MediaRef, Message, ModelInfo, MusicHints, MusicResponse, ProviderTurn, Request, Response, SafetySetting, SpeechHints, SpeechResponse, ToolCall, ToolDefinition, ToolResult, TranscriptSegment, TranscriptionResponse, VideoData, VideoHints, VideoResponse, WireRequest } from "../structs.ts";
@@ -266,14 +267,16 @@ export class Text {
   thinkingType(mode: string): Text { const out = clone(this); out._thinkingType = mode; return out; }
   topK(n: number | bigint): Text { const out = clone(this); out._topK = n; return out; }
   topP(v: number): Text { const out = clone(this); out._topP = v; return out; }
-  async prompt(msg: string): Promise<Response> {
-    return textPrompt(this, msg);
+  async prompt(msg: string, options?: CallOptions): Promise<Response> {
+    return textPrompt(this, msg, options);
   }
-  stream(msg: string): TextStream {
-    return textStream(this, msg);
+  stream(msg: string, options?: CallOptions): TextStream {
+    return textStream(this, msg, options);
   }
-  async batch(...prompts: string[]): Promise<BatchHandle> {
-    return textBatch(this, ...prompts);
+  batch(...prompts: string[]): Promise<BatchHandle>;
+  batch(prompts: string[], options?: CallOptions): Promise<BatchHandle>;
+  async batch(...args: ListCallArgs<string>): Promise<BatchHandle> {
+    return textBatch(this, ...args);
   }
 }
 
@@ -319,8 +322,8 @@ export class Image {
   safetySettings(s: SafetySetting[]): Image { const out = clone(this); out._safetySettings = s; return out; }
   text(s: string): Image { const out = clone(this); out._parts = [...out._parts, { text: s }]; return out; }  // ordered
   extraFields(extras: Record<string, unknown>): Image { const out = clone(this); out._extraFields = { ...(this._extraFields ?? {}), ...extras }; return out; }
-  async generate(msg: string): Promise<ImageResponse> {
-    return imageGenerate(this, msg);
+  async generate(msg: string, options?: CallOptions): Promise<ImageResponse> {
+    return imageGenerate(this, msg, options);
   }
   previewRequest(msg: string): string {
     return imagePreviewRequest(this, msg);
@@ -343,8 +346,8 @@ export class Music {
   model(name: string): Music { const out = clone(this); out._model = name; return out; }
   raw(): Music { const out = clone(this); out._raw = true; return out; }
   text(s: string): Music { const out = clone(this); out._parts = [...out._parts, { text: s }]; return out; }  // ordered
-  async generate(msg: string): Promise<MusicResponse> {
-    return musicGenerate(this, msg);
+  async generate(msg: string, options?: CallOptions): Promise<MusicResponse> {
+    return musicGenerate(this, msg, options);
   }
   previewRequest(msg: string): string {
     return musicPreviewRequest(this, msg);
@@ -387,8 +390,8 @@ export class Speech {
    */
   style(s: string): Speech { const out = clone(this); out._style = s; return out; }
   voice(id: string): Speech { const out = clone(this); out._voice = id; return out; }
-  async generate(msg: string): Promise<SpeechResponse> {
-    return speechGenerate(this, msg);
+  async generate(msg: string, options?: CallOptions): Promise<SpeechResponse> {
+    return speechGenerate(this, msg, options);
   }
   previewRequest(msg: string): string {
     return speechPreviewRequest(this, msg);
@@ -406,11 +409,15 @@ export class Transcription {
 
   addMiddleware(...fns: MiddlewareFn[]): Transcription { const out = clone(this); out._middleware = [...out._middleware, ...fns]; return out; }
   model(name: string): Transcription { const out = clone(this); out._model = name; return out; }
-  async submit(...audioParts: Part[]): Promise<TranscriptionHandle> {
-    return transcriptionSubmit(this, ...audioParts);
+  submit(...audioParts: Part[]): Promise<TranscriptionHandle>;
+  submit(audioParts: Part[], options?: CallOptions): Promise<TranscriptionHandle>;
+  async submit(...args: ListCallArgs<Part>): Promise<TranscriptionHandle> {
+    return transcriptionSubmit(this, ...args);
   }
-  async transcribe(...audioParts: Part[]): Promise<TranscriptionResponse> {
-    return transcriptionTranscribe(this, ...audioParts);
+  transcribe(...audioParts: Part[]): Promise<TranscriptionResponse>;
+  transcribe(audioParts: Part[], options?: CallOptions): Promise<TranscriptionResponse>;
+  async transcribe(...args: ListCallArgs<Part>): Promise<TranscriptionResponse> {
+    return transcriptionTranscribe(this, ...args);
   }
 }
 
@@ -491,8 +498,8 @@ export class Video {
    */
   resolution(r: string): Video { const out = clone(this); out._resolution = r; return out; }
   text(s: string): Video { const out = clone(this); out._parts = [...out._parts, { text: s }]; return out; }  // ordered
-  async submit(msg: string): Promise<VideoHandle> {
-    return videoSubmit(this, msg);
+  async submit(msg: string, options?: CallOptions): Promise<VideoHandle> {
+    return videoSubmit(this, msg, options);
   }
   previewRequest(msg: string): string {
     return videoPreviewRequest(this, msg);
@@ -586,11 +593,11 @@ export class Agent {
     out._state = undefined;
     return out;
   }
-  async prompt(msg: string): Promise<Response> {
-    return agentPrompt(this, msg);
+  async prompt(msg: string, options?: CallOptions): Promise<Response> {
+    return agentPrompt(this, msg, options);
   }
-  stream(msg: string): AgentStream {
-    return agentStream(this, msg);
+  stream(msg: string, options?: CallOptions): AgentStream {
+    return agentStream(this, msg, options);
   }
   reset(): void {
     return agentReset(this);
@@ -614,8 +621,8 @@ export class Upload {
   filename(name: string): Upload { const out = clone(this); out._filename = name; return out; }
   mimeType(mime: string): Upload { const out = clone(this); out._mimeType = mime; return out; }
   path(p: string): Upload { const out = clone(this); out._path = p; return out; }
-  async run(): Promise<File> {
-    return uploadRun(this);
+  async run(options?: CallOptions): Promise<File> {
+    return uploadRun(this, options);
   }
 }
 

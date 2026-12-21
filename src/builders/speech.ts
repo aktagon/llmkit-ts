@@ -10,15 +10,18 @@ import {
 } from "../speech.ts";
 import type { MiddlewareFn } from "../providers/middleware.ts";
 import type { ProviderName } from "../providers/providers.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { Provider } from "../types.ts";
 import type { Speech } from "./builders.ts";
 
 export async function speechGenerate(
   b: Speech,
   msg: string,
+  call?: CallOptions,
 ): Promise<SpeechResponse> {
   return await runSpeechGeneration(...speechCall(b, msg), {
     middleware: b._middleware as MiddlewareFn[],
+    signal: call?.signal,
   });
 }
 

@@ -1,6 +1,7 @@
 // Hand-coded catalogue runtime (ADR-019). The generated builder classes
 // in builders/catalogue.ts delegate their terminal methods here.
 
+import type { CallOptions } from "./call_options.ts";
 import { Capabilities, type Capability, type Provider } from "./types.ts";
 import type {
   ImageHints,
@@ -96,7 +97,10 @@ export function applyCapFilter(
  *  capFilter is applied per-provider inside scoped.list()
  *  (HANDOFF-036 A4). Errors land in result.errors as typed
  *  ProviderError per Amendment 1. */
-export async function catalogueRunLive(models: Models): Promise<LiveResult> {
+export async function catalogueRunLive(
+  models: Models,
+  call?: CallOptions,
+): Promise<LiveResult> {
   // The secret-free ProviderInfo list reports WHICH providers are eligible;
   // the live fetch needs credentials, which the Client carries for its one
   // provider. Pair each eligible entry with the Client's own credentials.
@@ -111,8 +115,11 @@ export async function catalogueRunLive(models: Models): Promise<LiveResult> {
   const errors: Record<string, ProviderError> = {};
 
   const results = await Promise.allSettled(
-    configured.map((p) => models.provider(p).list()),
+    configured.map((p) => models.provider(p).list(call)),
   );
+  // A provider's failure is an entry in result.errors, but the caller's abort
+  // fails the whole call with its reason (BUG-064).
+  call?.signal?.throwIfAborted();
 
   for (let i = 0; i < results.length; i++) {
     const p = configured[i]!;
@@ -145,10 +152,11 @@ export async function catalogueRunLive(models: Models): Promise<LiveResult> {
  *  refills the cache. */
 export async function catalogueRunList(
   scoped: ScopedModels,
+  call?: CallOptions,
 ): Promise<ModelInfo[]> {
   let records = cachedRecords(scoped);
   if (!records) {
-    records = await fetchList(scoped);
+    records = await fetchList(scoped, call?.signal);
     scoped.client._modelCache.put(cacheKey(scoped), records);
   }
   return applyCapFilter(enrich(scoped, records), scoped.capFilter);
@@ -174,7 +182,10 @@ function cacheKey(scoped: ScopedModels): string {
  *  the parser reports no next cursor. Middleware fires once per call (not
  *  per page). A list served from the cache makes no call and fires no
  *  event. */
-async function fetchList(scoped: ScopedModels): Promise<ParsedModelRecord[]> {
+async function fetchList(
+  scoped: ScopedModels,
+  signal?: AbortSignal,
+): Promise<ParsedModelRecord[]> {
   const cfg = catalogueByProvider[scoped.target.name];
   if (!cfg) throw new ErrModelsNotSupported();
   const pcfg = PROVIDERS[scoped.target.name as ProviderName];
@@ -205,6 +216,7 @@ async function fetchList(scoped: ScopedModels): Promise<ParsedModelRecord[]> {
         pcfg,
         cfg.parserKind,
         scoped.client.provider.timeoutMs,
+        signal,
       );
       records.push(...page.records);
       if (!page.nextCursor) break;
@@ -235,6 +247,7 @@ async function fetchList(scoped: ScopedModels): Promise<ParsedModelRecord[]> {
 export async function catalogueRunGet(
   scoped: ScopedModels,
   id: string,
+  call?: CallOptions,
 ): Promise<ModelInfo> {
   const hit = cachedRecords(scoped)?.find((r) => r.id === id);
   if (hit) return enrich(scoped, [hit])[0]!;
@@ -270,7 +283,7 @@ export async function catalogueRunGet(
     };
     const httpResp = await sendHTTP(
       url,
-      { method: "GET", headers },
+      { method: "GET", headers, signal: call?.signal },
       scoped.client.provider.timeoutMs,
     );
     const text = await httpResp.text();
@@ -299,9 +312,10 @@ async function fetchCataloguePage(
   pcfg: ProviderSpec,
   parserKind: string,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
 ): Promise<ParsedModelsPage> {
   const headers = buildCatalogueHeaders(provider, pcfg);
-  const httpResp = await sendHTTP(reqUrl, { method: "GET", headers }, timeoutMs);
+  const httpResp = await sendHTTP(reqUrl, { method: "GET", headers, signal }, timeoutMs);
   const text = await httpResp.text();
   if (!httpResp.ok) {
     throw mapCatalogueHttpErr(httpResp.status, text);

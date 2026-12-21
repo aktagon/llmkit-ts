@@ -146,8 +146,9 @@ export class Agent {
     return PROVIDERS[this.provider.name]!.chatWireShape;
   }
 
-  async chat(message: string): Promise<PromptResponse> {
-    return this.run(message, sendOneShot, {}, this.options);
+  // `options` carries the call's abort signal (STEP-002, BUG-064).
+  async chat(message: string, options: SendOptions = {}): Promise<PromptResponse> {
+    return this.run(message, sendOneShot, {}, { ...this.options, ...options });
   }
 
   // stream is chat with each turn's request streamed (ADR-111 AGS-001).

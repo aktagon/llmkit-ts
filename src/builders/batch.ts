@@ -25,6 +25,7 @@ import {
 import type { JobStatus } from "../job.ts";
 import { ValidationError } from "../errors.ts";
 import type { SendOptions } from "../request.ts";
+import { splitCallArgs, type ListCallArgs } from "../call_options.ts";
 import type { Provider, Request, Response } from "../types.ts";
 import type { Text } from "./builders.ts";
 import { buildPromptArgs, textProvider, textSendOptions } from "./text.ts";
@@ -87,6 +88,7 @@ export class BatchHandle {
 function batchInputs(
   b: Text,
   prompts: string[],
+  signal: AbortSignal | undefined,
 ): { provider: Provider; requests: Request[]; options: SendOptions } {
   // ADR-055: Protocol (e.g. Responses) is prompt-only in slice 1. Reject a
   // non-default protocol loudly rather than silently sending a Chat
@@ -98,7 +100,7 @@ function batchInputs(
     );
   }
   const requests = prompts.map((p) => buildPromptArgs(b, p).request);
-  return { provider: textProvider(b), requests, options: textSendOptions(b) };
+  return { provider: textProvider(b), requests, options: textSendOptions(b, { signal }) };
 }
 
 // The single batch terminal on the Text builder: c.text.<config>.batch(...).
@@ -107,9 +109,10 @@ function batchInputs(
 // (ADR-014). The blocking one-liner is the compose (await batch(...)).wait().
 export async function textBatch(
   b: Text,
-  ...prompts: string[]
+  ...args: ListCallArgs<string>
 ): Promise<BatchHandle> {
-  const { provider, requests, options } = batchInputs(b, prompts);
+  const [prompts, call] = splitCallArgs(args);
+  const { provider, requests, options } = batchInputs(b, prompts, call?.signal);
   const legacy = await runSubmitBatch(provider, requests, options);
   return new BatchHandle(legacy.id, legacy.provider, !!b._raw);
 }

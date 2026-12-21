@@ -130,7 +130,7 @@ export async function submitBatch(
     let body: Uint8Array;
     if (bc.inputMode === "FileReferenceInput") {
       const jsonl = await buildBatchJsonl(items, provider, cfg, bc, options);
-      const fileId = await uploadBatchFile(base, jsonl, bc, headers, provider.timeoutMs);
+      const fileId = await uploadBatchFile(base, jsonl, bc, headers, provider.timeoutMs, options.signal);
       const payload: Record<string, unknown> = {
         [bc.inputField]: fileId,
         endpoint: bc.endpointPath,
@@ -162,6 +162,7 @@ export async function submitBatch(
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body,
+        signal: options.signal,
       },
       provider.timeoutMs,
     );
@@ -450,6 +451,7 @@ async function uploadBatchFile(
   bc: BatchDef,
   headers: Record<string, string>,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
 ): Promise<string> {
   const form = new FormData();
   form.append("file", new Blob([jsonl]), "batch_input.jsonl");
@@ -457,7 +459,7 @@ async function uploadBatchFile(
 
   const httpResp = await sendHTTP(
     base + "/v1/files",
-    { method: "POST", headers, body: form },
+    { method: "POST", headers, body: form, signal },
     timeoutMs,
   );
   const text = await httpResp.text();
