@@ -320,7 +320,6 @@ function buildMusicURL(
   const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   let endpoint = mgCfg.genEndpoint || cfg.endpoint || "";
   endpoint = endpoint.replaceAll("{model}", model);
-  endpoint = endpoint.replaceAll("{apiKey}", provider.apiKey);
   return baseUrl + endpoint;
 }
 
