@@ -166,7 +166,7 @@ function cachedRecords(scoped: ScopedModels): ParsedModelRecord[] | undefined {
  *  fetched for the first one. The key stays in memory only. */
 function cacheKey(scoped: ScopedModels): string {
   const pcfg = PROVIDERS[scoped.target.name as ProviderName];
-  const base = scoped.target.baseUrl || pcfg?.baseUrl || "";
+  const base = baseUrlOverride(scoped.target) || pcfg?.baseUrl || "";
   return `${scoped.target.name}\u0000${base}\u0000${scoped.target.apiKey}`;
 }
 
