@@ -23,7 +23,7 @@ import type { Provider, SpeechLine, SpeechSpeaker } from "./types.ts";
 
 export type { AudioData, SpeechResponse } from "./structs.ts";
 import type { AudioData, SpeechResponse } from "./structs.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { catalogueHint, fallbackMime, lookupModel, statedFalseBlocks, withHint } from "./model_lookup.ts";
 
 /**
@@ -167,7 +167,7 @@ function buildSpeechWire(
   const { provider, request, cfg, sgCfg } = prepared;
   // Speech base: explicit override > the config's distinct speech base
   // (MiniMax, HANDOFF-094) > chat base — the music base contract.
-  const baseUrl = provider.baseUrl || sgCfg.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || sgCfg.baseUrl || cfg.baseUrl;
   const authHeaders = buildAuthHeaders(provider, cfg);
   const { url, body } = dispatchSpeechHTTP(cfg, sgCfg, request, baseUrl, provider.apiKey);
   return {

@@ -30,7 +30,7 @@ import { RawSseParser } from "./sse/raw.ts";
 import { TurnRebuilder } from "./turn_rebuild.ts";
 import { buildAuthHeaders, buildUrl, requestPath, type SendOptions } from "./request.ts";
 import { decodeResponse, setFinishReason } from "./response.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { writeJson } from "./json_text.ts";
 import type { Provider, Response as PromptResponse } from "./types.ts";
 
@@ -127,7 +127,7 @@ export async function openStream(
     body.stream_options = { include_usage: true };
   }
   const headers = { ...buildAuthHeaders(provider, cfg), ...contentHeaders };
-  const baseUrl = provider.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   const endpoint = streamCfg.endpoint
     ? streamCfg.endpoint.replaceAll("{model}", model)
     : requestPath(cfg, model);

@@ -35,7 +35,7 @@ import type {
 } from "./structs.ts";
 import { checkPartKinds, hasPart, partKindOf } from "./part_kinds.ts";
 import { bytesToBase64, typedImageParts } from "./image.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { partsText, partsToolCalls, toolCallInput, writeToolCall } from "./response_parts.ts";
 import { JsonText, writeJson } from "./json_text.ts";
 
@@ -1264,7 +1264,7 @@ export async function executeRequest(
   options: SendOptions,
   contentHeaders: Record<string, string>,
 ): Promise<{ status: number; ok: boolean; text: string }> {
-  const baseUrl = provider.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   const url = buildUrl(baseUrl + requestPath(cfg, model), provider, cfg);
   const jsonBody = writeJson(body);
 

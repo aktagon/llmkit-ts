@@ -23,7 +23,7 @@ import {
 } from "./request.ts";
 import { firePost, firePre } from "./middleware.ts";
 import type { Event } from "./providers/middleware.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import {
   classifyByConfig,
   nonEmptyValues,
@@ -124,7 +124,7 @@ export async function submitBatch(
   const start = performance.now();
 
   try {
-    const base = provider.baseUrl || cfg.baseUrl;
+    const base = baseUrlOverride(provider) || cfg.baseUrl;
     const headers = buildAuthHeaders(provider, cfg);
 
     let body: Uint8Array;
@@ -286,7 +286,7 @@ function newBatchAdapter(
     );
   }
 
-  const base = handle.provider.baseUrl || cfg.baseUrl;
+  const base = baseUrlOverride(handle.provider) || cfg.baseUrl;
   const headers = buildAuthHeaders(handle.provider, cfg);
   const lifecycle = bc.lifecycle;
   const pollUrl = lifecycle.pollingEndpoint

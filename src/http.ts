@@ -10,6 +10,14 @@
 
 import { DEFAULT_TIMEOUT_MS } from "./builders/builders.ts";
 
+// baseUrlOverride is the caller's base URL (Client.baseURL) with trailing
+// slashes removed, or "" when unset. Every request URL is built as base +
+// endpoint and every endpoint starts with "/", so a base that ends in "/"
+// would otherwise send "//" (BUG-064). Every sender reads the override here.
+export function baseUrlOverride(provider: { baseUrl?: string }): string {
+  return (provider.baseUrl ?? "").replace(/\/+$/, "");
+}
+
 // Statuses that must not carry a body; new Response() throws on them.
 const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
 

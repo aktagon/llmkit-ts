@@ -21,7 +21,7 @@ import {
 import { writeJson } from "../json_text.ts";
 import { APIError, ValidationError } from "../errors.ts";
 import { checkPartKinds, hasPart } from "../part_kinds.ts";
-import { sendHTTP } from "../http.ts";
+import { sendHTTP, baseUrlOverride } from "../http.ts";
 import { encodeMultipart } from "../multipart.ts";
 import {
   classifyByConfig,
@@ -608,7 +608,7 @@ function normalizeAudioPart(parts: Part[]): {
 // the provider's chat base. Submit/poll/upload endpoints are always relative
 // paths joined to this base. Mirror of go/transcription.go transcriptionBaseURL.
 function transcriptionBaseUrl(provider: Provider, cfg: ProviderSpec): string {
-  return provider.baseUrl || cfg.baseUrl;
+  return baseUrlOverride(provider) || cfg.baseUrl;
 }
 
 // lookupHandleField descends a dotted path (e.g. "id", "status", "error")

@@ -23,7 +23,7 @@ import type { Part } from "./image.ts";
 
 export type { AudioData, MusicResponse } from "./structs.ts";
 import type { AudioData, MusicResponse } from "./structs.ts";
-import { sendHTTP } from "./http.ts";
+import { sendHTTP, baseUrlOverride } from "./http.ts";
 import { extractPath } from "./paths.ts";
 import { fallbackMime, lookupModel } from "./model_lookup.ts";
 
@@ -181,7 +181,7 @@ function buildMusicWire(
   // Explicit override > the provider's distinct music base > the chat base.
   // Mirrors videoBaseUrl; mgCfg.baseUrl is "" for every provider whose music
   // API shares the chat host, so this is a no-op except for MiniMax.
-  const baseUrl = provider.baseUrl || mgCfg.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || mgCfg.baseUrl || cfg.baseUrl;
   const authHeaders = buildAuthHeaders(provider, cfg);
 
   const { url, body } = dispatchMusicHTTP(
@@ -318,7 +318,7 @@ function buildMusicURL(
   mgCfg: MusicGenDef,
   model: string,
 ): string {
-  const baseUrl = provider.baseUrl || cfg.baseUrl;
+  const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   let endpoint = mgCfg.genEndpoint || cfg.endpoint || "";
   if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
     const sep = endpoint.includes("?") ? "&" : "?";
