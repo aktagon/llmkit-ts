@@ -21,6 +21,7 @@ import { Agent as LegacyAgent, type AgentSendOptions, type RoundTrip } from "../
 import { checkCacheTTL } from "../caching.ts";
 import type { ProviderName } from "../providers/providers.ts";
 import type { Message, ToolCall, ToolDefinition, ToolResult } from "../structs.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { Provider, Request, Response, Tool, Usage } from "../types.ts";
 import { openStream, readStream, streamResponse, streamSpec } from "../stream_reader.ts";
 import type { Agent } from "./builders.ts";
@@ -97,11 +98,15 @@ function initAgent(b: Agent): AgentState {
   return new AgentState(agent);
 }
 
-export async function agentPrompt(b: Agent, msg: string): Promise<Response> {
+export async function agentPrompt(
+  b: Agent,
+  msg: string,
+  call?: CallOptions,
+): Promise<Response> {
   if (!b._state) {
     b._state = initAgent(b);
   }
-  return await b._state.agent.chat(msg);
+  return await b._state.agent.chat(msg, { signal: call?.signal });
 }
 
 // Clears state. Chain config (system, tools, max-tokens, ...) is
@@ -183,13 +188,16 @@ export type AgentEvent =
 export class AgentStream implements AsyncIterable<AgentEvent> {
   #builder: Agent;
   #msg: string;
+  // The abort signal of the stream call that made this object (BUG-064).
+  #signal: AbortSignal | undefined;
   #resp: Response | null = null;
   #err: Error | null = null;
 
   /** @internal */
-  constructor(b: Agent, msg: string) {
+  constructor(b: Agent, msg: string, call?: CallOptions) {
     this.#builder = b;
     this.#msg = msg;
+    this.#signal = call?.signal;
   }
 
   /** The final response once iteration ends; null when the stream failed. */
@@ -212,6 +220,7 @@ export class AgentStream implements AsyncIterable<AgentEvent> {
       // One event at a time: a tool runs only after the caller has taken its
       // tool_call event (BUG-127).
       true,
+      this.#signal,
     );
   }
 
@@ -243,6 +252,6 @@ export class AgentStream implements AsyncIterable<AgentEvent> {
   }
 }
 
-export function agentStream(b: Agent, msg: string): AgentStream {
-  return new AgentStream(b, msg);
+export function agentStream(b: Agent, msg: string, call?: CallOptions): AgentStream {
+  return new AgentStream(b, msg, call);
 }

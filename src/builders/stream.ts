@@ -19,6 +19,7 @@ import { applyCaching } from "../caching.ts";
 import { encodeChat, resolveChatProtocol, type SendOptions } from "../request.ts";
 import { firePost, firePre } from "../middleware.ts";
 import type { Event } from "../providers/middleware.ts";
+import type { CallOptions } from "../call_options.ts";
 import type {
   Provider,
   Request as PromptRequest,
@@ -119,12 +120,15 @@ export class TextStream implements AsyncIterable<string> {
   #request: PromptRequest;
   #protocol: string;
   #options: SendOptions;
+  // The abort signal of the stream call that made this object (BUG-064).
+  #signal: AbortSignal | undefined;
   #resp: PromptResponse | null = null;
   #err: Error | null = null;
 
   /** @internal */
-  constructor(b: Text, msg: string) {
+  constructor(b: Text, msg: string, call?: CallOptions) {
     const { provider, request, options } = buildPromptArgs(b, msg);
+    this.#signal = call?.signal;
     this.#provider = provider;
     this.#request = request;
     this.#protocol = b._protocol;
@@ -149,12 +153,14 @@ export class TextStream implements AsyncIterable<string> {
         if (this.#resp === null) this.#resp = resp;
         if (this.#err === null) this.#err = err;
       },
+      false,
+      this.#signal,
     );
   }
 }
 
-export function textStream(b: Text, msg: string): TextStream {
-  return new TextStream(b, msg);
+export function textStream(b: Text, msg: string, call?: CallOptions): TextStream {
+  return new TextStream(b, msg, call);
 }
 
 /**
@@ -173,13 +179,19 @@ export function textStream(b: Text, msg: string): TextStream {
  * it asked for the next one. The producer never runs ahead of the consumer,
  * so a stop at an item means the work after that item never starts. The
  * agent stream uses it; Text.stream keeps the queue.
+ *
+ * `callSignal` is the caller's abort signal (BUG-064). The producer's signal
+ * aborts with it, and the abort reason is thrown to the consumer: the caller
+ * cancelled the call, which is an error, unlike the consumer's own stop.
  */
 export async function* bridge<T, R>(
   produce: (push: (item: T) => Promise<void>, signal: AbortSignal) => Promise<R>,
   settle: (result: R | null, err: Error | null) => void,
   handover = false,
+  callSignal?: AbortSignal,
 ): AsyncGenerator<T, void, undefined> {
   const ac = new AbortController();
+  const signal = callSignal ? AbortSignal.any([ac.signal, callSignal]) : ac.signal;
   const queue: T[] = [];
   let consumerWaiter: (() => void) | null = null;
   let producerWaiter: (() => void) | null = null;
@@ -200,26 +212,27 @@ export async function* bridge<T, R>(
     w?.();
   };
   const push = async (item: T): Promise<void> => {
-    ac.signal.throwIfAborted();
+    signal.throwIfAborted();
     queue.push(item);
     wakeConsumer();
     while (queue.length >= STREAM_QUEUE_MAX || (handover && (queue.length > 0 || inHand))) {
       await new Promise<void>((resolve) => {
         producerWaiter = resolve;
       });
-      ac.signal.throwIfAborted();
+      signal.throwIfAborted();
     }
   };
 
-  const settled = produce(push, ac.signal).then(
+  const settled = produce(push, signal).then(
     (r) => {
       result = r;
       done = true;
       wakeConsumer();
     },
     (err) => {
-      // Consumer-initiated abort is clean cancellation, not an error.
-      if (!(err instanceof Error) || err.name !== "AbortError") {
+      // Consumer-initiated abort is clean cancellation, not an error. The
+      // caller's abort is an error, whatever its reason is named.
+      if (callSignal?.aborted || !(err instanceof Error) || err.name !== "AbortError") {
         error = err instanceof Error ? err : new Error(String(err));
       }
       done = true;

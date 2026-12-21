@@ -39,6 +39,7 @@ import { firePost, firePre } from "../middleware.ts";
 import type { Event, MiddlewareFn } from "../providers/middleware.ts";
 import type { MediaRef, Part } from "../image.ts";
 import type { ProviderName } from "../providers/providers.ts";
+import { splitCallArgs, type ListCallArgs } from "../call_options.ts";
 import type { Provider } from "../types.ts";
 import type {
   TranscriptionResponse,
@@ -189,8 +190,9 @@ function newTranscriptionAdapter(
  */
 export async function transcriptionSubmit(
   b: Transcription,
-  ...audioParts: Part[]
+  ...args: ListCallArgs<Part>
 ): Promise<TranscriptionHandle> {
+  const [audioParts, call] = splitCallArgs(args);
   const provider: Provider = {
     name: b.client.provider.name as ProviderName,
     apiKey: b.client.provider.apiKey,
@@ -253,6 +255,7 @@ export async function transcriptionSubmit(
       url,
       bytes,
       provider.timeoutMs,
+      call?.signal,
     );
     firePost(b._middleware as MiddlewareFn[], {
       ...baseEvent,
@@ -282,6 +285,7 @@ async function dispatchTranscriptionSubmit(
   audioUrl: string,
   bytes: Uint8Array | undefined,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
 ): Promise<string> {
   // Upload hop (STT-005): a bytes part is uploaded first to obtain a URL the
   // submit body can reference. URL parts skip this entirely.
@@ -295,7 +299,7 @@ async function dispatchTranscriptionSubmit(
     new Uint8Array(buf).set(bytes);
     const uploadResp = await sendHTTP(
       base + tcCfg.uploadEndpoint,
-      { method: "POST", headers: uploadHeaders, body: buf },
+      { method: "POST", headers: uploadHeaders, body: buf, signal },
       timeoutMs,
     );
     const uploadText = await uploadResp.text();
@@ -322,6 +326,7 @@ async function dispatchTranscriptionSubmit(
     { audio_url: audioURL },
     headers,
     timeoutMs,
+    signal,
   );
   const raw = JSON.parse(submitText) as Record<string, unknown>;
   const id = lookupHandleField(raw, tcCfg.submitHandleField);
@@ -345,8 +350,9 @@ async function dispatchTranscriptionSubmit(
  */
 export async function transcriptionTranscribe(
   b: Transcription,
-  ...audioParts: Part[]
+  ...args: ListCallArgs<Part>
 ): Promise<TranscriptionResponse> {
+  const [audioParts, call] = splitCallArgs(args);
   const provider: Provider = {
     name: b.client.provider.name as ProviderName,
     apiKey: b.client.provider.apiKey,
@@ -413,7 +419,7 @@ export async function transcriptionTranscribe(
   try {
     const resp = await sendHTTP(
       base + tcCfg.submitEndpoint,
-      { method: "POST", headers, body: form.body },
+      { method: "POST", headers, body: form.body, signal: call?.signal },
       provider.timeoutMs,
     );
     const respText = await resp.text();
@@ -633,6 +639,7 @@ async function postJson(
   body: Record<string, unknown>,
   headers: Record<string, string>,
   timeoutMs: number | undefined,
+  signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
     url,
@@ -640,6 +647,7 @@ async function postJson(
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: writeJson(body),
+      signal,
     },
     timeoutMs,
   );

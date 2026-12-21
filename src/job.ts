@@ -215,7 +215,7 @@ export function nonEmptyValues(...values: string[]): string[] {
 
 // sleep resolves after ms, or rejects promptly with the abort reason when the
 // optional signal is triggered mid-sleep (S06). No dependency — WHATWG AbortSignal.
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);

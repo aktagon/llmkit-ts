@@ -12,10 +12,11 @@
 
 import { uploadFile as runUpload, type UploadOptions } from "../upload.ts";
 import type { ProviderName } from "../providers/providers.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { File as LLMFile, Provider } from "../types.ts";
 import type { Upload } from "./builders.ts";
 
-export async function uploadRun(b: Upload): Promise<LLMFile> {
+export async function uploadRun(b: Upload, call?: CallOptions): Promise<LLMFile> {
   const hasBytes = b._bytes.length > 0;
   const hasPath = b._path !== "";
 
@@ -51,6 +52,7 @@ export async function uploadRun(b: Upload): Promise<LLMFile> {
   const options: UploadOptions = {};
   if (b._middleware.length > 0) options.middleware = b._middleware;
   if (b._mimeType) options.mimeType = b._mimeType;
+  if (call?.signal) options.signal = call.signal;
 
   return await runUpload(provider, data, name, options);
 }

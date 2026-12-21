@@ -11,15 +11,17 @@ import {
 } from "../music.ts";
 import type { Part } from "../image.ts";
 import type { ProviderName } from "../providers/providers.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { Provider } from "../types.ts";
 import type { Music } from "./builders.ts";
 
 export async function musicGenerate(
   b: Music,
   msg: string,
+  call?: CallOptions,
 ): Promise<MusicResponse> {
   const [provider, request, options] = musicCall(b, msg);
-  return await runMusicGeneration(provider, request, options);
+  return await runMusicGeneration(provider, request, { ...options, signal: call?.signal });
 }
 
 // musicPreviewRequest returns the body musicGenerate would POST (ADR-106).

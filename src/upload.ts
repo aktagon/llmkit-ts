@@ -13,6 +13,7 @@ export interface UploadOptions {
   middleware?: MiddlewareFn[];
   // mimeType is the file part's Content-Type; unset sends application/octet-stream.
   mimeType?: string;
+  signal?: AbortSignal;
 }
 
 export async function uploadFile(
@@ -84,6 +85,7 @@ export async function uploadFile(
       method: "POST",
       headers,
       body: form.body,
+      signal: options.signal,
     }, provider.timeoutMs);
     const respText = await httpResp.text();
     if (!httpResp.ok) {

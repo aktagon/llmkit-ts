@@ -4,6 +4,7 @@
 // HTTP-touching terminals delegate to hand-coded runtime in ../models.ts
 // and ../providers.ts.
 
+import type { CallOptions } from "../call_options.ts";
 import type { Capability, Provider } from "../types.ts";
 import type { LiveResult, ModelInfo } from "../structs.ts";
 import type { ProviderInfo } from "../providers/provider_info.ts";
@@ -53,8 +54,8 @@ export class Models {
 
   /** The live model list across configured providers: an aggregated
    *  LiveResult. withCapability composes post-fetch. */
-  async list(): Promise<LiveResult> {
-    return catalogueRunLive(this);
+  async list(options?: CallOptions): Promise<LiveResult> {
+    return catalogueRunLive(this, options);
   }
 }
 
@@ -85,14 +86,14 @@ export class ScopedModels {
 
   /** This provider's model list: from the client's cache when it holds a
    *  list younger than one hour, otherwise from the live call. */
-  async list(): Promise<ModelInfo[]> {
-    return catalogueRunList(this);
+  async list(options?: CallOptions): Promise<ModelInfo[]> {
+    return catalogueRunList(this, options);
   }
 
   /** One model record by id: from the cached list when it is fresh and
    *  holds the id, otherwise from the live point lookup. */
-  async get(id: string): Promise<ModelInfo> {
-    return catalogueRunGet(this, id);
+  async get(id: string, options?: CallOptions): Promise<ModelInfo> {
+    return catalogueRunGet(this, id, options);
   }
 }
 

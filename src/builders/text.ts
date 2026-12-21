@@ -27,6 +27,7 @@ import {
 } from "../request.ts";
 import { firePost, firePre } from "../middleware.ts";
 import type { Event } from "../providers/middleware.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { Provider, Request, Response } from "../types.ts";
 import type { Message, Part } from "../structs.ts";
 import type { Text } from "./builders.ts";
@@ -41,6 +42,7 @@ import { chatModelListed } from "../model_lookup.ts";
 export function buildPromptArgs(
   b: Text,
   finalText: string,
+  call?: CallOptions,
 ): { provider: Provider; request: Request; options: SendOptions } {
   const provider = textProvider(b);
 
@@ -85,7 +87,7 @@ export function buildPromptArgs(
   if (b._thinkingType !== undefined) request.thinkingType = b._thinkingType;
   if (b._safetySettings.length > 0) request.safetySettings = b._safetySettings;
 
-  return { provider, request, options: textSendOptions(b) };
+  return { provider, request, options: textSendOptions(b, call) };
 }
 
 /**
@@ -119,15 +121,16 @@ export function textSetRequest(b: Text, req: Request): void {
 
 // textSendOptions are the chain settings that do not shape the request
 // (RQC-002): caching and its TTL, middleware and raw. Prompt and batch read
-// them from here. A TTL that is not positive whole seconds throws
-// (checkCacheTTL).
-export function textSendOptions(b: Text): SendOptions {
+// them from here, with the call's abort signal (BUG-064). A TTL that is not
+// positive whole seconds throws (checkCacheTTL).
+export function textSendOptions(b: Text, call?: CallOptions): SendOptions {
   checkCacheTTL(b._cacheTTL);
   const options: SendOptions = {};
   if (b._caching) options.caching = true;
   if (b._cacheTTL !== undefined) options.cacheTTL = b._cacheTTL;
   if (b._middleware.length > 0) options.middleware = b._middleware;
   if (b._raw) options.raw = true;
+  if (call?.signal) options.signal = call.signal;
   return options;
 }
 
@@ -145,8 +148,12 @@ export function textProvider(b: Text): Provider {
   return provider;
 }
 
-export async function textPrompt(b: Text, msg: string): Promise<Response> {
-  const { provider, request: built, options } = buildPromptArgs(b, msg);
+export async function textPrompt(
+  b: Text,
+  msg: string,
+  call?: CallOptions,
+): Promise<Response> {
+  const { provider, request: built, options } = buildPromptArgs(b, msg, call);
 
   const cfg = PROVIDERS[provider.name];
   if (!cfg) {

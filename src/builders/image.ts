@@ -12,14 +12,17 @@ import {
   type ImageResponse,
 } from "../image.ts";
 import type { ProviderName } from "../providers/providers.ts";
+import type { CallOptions } from "../call_options.ts";
 import type { Provider } from "../types.ts";
 import type { Image } from "./builders.ts";
 
 export async function imageGenerate(
   b: Image,
   msg: string,
+  call?: CallOptions,
 ): Promise<ImageResponse> {
-  return await runImageGeneration(...imageCall(b, msg));
+  const [provider, request, options] = imageCall(b, msg);
+  return await runImageGeneration(provider, request, { ...options, signal: call?.signal });
 }
 
 // imagePreviewRequest returns the body imageGenerate would POST (ADR-106).
