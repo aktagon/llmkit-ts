@@ -169,7 +169,7 @@ function buildSpeechWire(
   // (MiniMax, HANDOFF-094) > chat base — the music base contract.
   const baseUrl = baseUrlOverride(provider) || sgCfg.baseUrl || cfg.baseUrl;
   const authHeaders = buildAuthHeaders(provider, cfg);
-  const { url, body } = dispatchSpeechHTTP(cfg, sgCfg, request, baseUrl, provider.apiKey);
+  const { url, body } = dispatchSpeechHTTP(cfg, sgCfg, request, baseUrl);
   return {
     url,
     headers: { ...authHeaders, "content-type": "application/json" },
@@ -193,20 +193,15 @@ export function speechHint(model: SpeechModelDef | undefined, request: SpeechReq
 // SpeechGemini is an Interactions API POST whose audio sits in steps[];
 // SpeechMiniMax is a flat-JSON POST whose reply carries hex audio at data.audio;
 // SpeechXAI is a flat-JSON POST whose response body is the raw audio bytes.
-// A query-param provider carries the key in the URL.
+// The key travels in the auth headers, never in the URL.
 function dispatchSpeechHTTP(
   cfg: ProviderSpec,
   sgCfg: SpeechGenDef,
   request: SpeechRequest,
   baseUrl: string,
-  apiKey: string,
 ): { url: string; body: Record<string, unknown> } {
   const endpoint = sgCfg.genEndpoint || cfg.endpoint || "";
-  let url = endpoint.startsWith("http") ? endpoint : baseUrl + endpoint;
-  if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-    const sep = url.includes("?") ? "&" : "?";
-    url = `${url}${sep}${cfg.authQueryParam}=${encodeURIComponent(apiKey)}`;
-  }
+  const url = endpoint.startsWith("http") ? endpoint : baseUrl + endpoint;
   let body: Record<string, unknown>;
   switch (sgCfg.wireShape) {
     case "SpeechOpenAI":

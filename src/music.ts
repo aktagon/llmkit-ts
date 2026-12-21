@@ -310,8 +310,7 @@ function joinLyricsText(parts: Part[]): string {
 }
 
 // buildMusicURL substitutes the per-call model into the provider's endpoint
-// template (Gemini reuses the main generateContent endpoint) and appends the
-// query auth key for a query-param provider.
+// template (Gemini reuses the main generateContent endpoint).
 function buildMusicURL(
   provider: Provider,
   cfg: ProviderSpec,
@@ -320,10 +319,6 @@ function buildMusicURL(
 ): string {
   const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   let endpoint = mgCfg.genEndpoint || cfg.endpoint || "";
-  if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-    const sep = endpoint.includes("?") ? "&" : "?";
-    endpoint = `${endpoint}${sep}${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-  }
   endpoint = endpoint.replaceAll("{model}", model);
   endpoint = endpoint.replaceAll("{apiKey}", provider.apiKey);
   return baseUrl + endpoint;

@@ -127,8 +127,8 @@ export class VideoHandle {
     //     operation with a POST to {model}:fetchPredictOperation carrying
     //     {operationName}. The model is templated from the handle; the
     //     operation name goes in the body, not the URL.
-    //   - default: the verbatim {id} substitution and a GET on the bearer/
-    //     query-param auth path (every other provider).
+    //   - default: the verbatim {id} substitution and a GET with the
+    //     provider's auth headers (every other provider).
     //
     // The arms are config-disjoint by design: sigV4 keys off authScheme and
     //
@@ -142,18 +142,10 @@ export class VideoHandle {
       pollUrl =
         base + vgCfg.pollEndpoint.replace("{id}", pathEscapeSegment(this.id));
     } else if (vertexPoll) {
-      pollUrl = appendVideoAuth(
-        base + vgCfg.pollEndpoint.replace("{model}", this.model),
-        this.provider,
-        cfg,
-      );
+      pollUrl = base + vgCfg.pollEndpoint.replace("{model}", this.model);
       vertexPollBody = writeJson({ operationName: this.id });
     } else {
-      pollUrl = appendVideoAuth(
-        videoPollURL(vgCfg.pollEndpoint, base, this.id),
-        this.provider,
-        cfg,
-      );
+      pollUrl = videoPollURL(vgCfg.pollEndpoint, base, this.id);
     }
     const interval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     const timeout = options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS;
@@ -198,11 +190,7 @@ export class VideoHandle {
         // video is in hand, unless the handle keeps it. A failed delete still
         // hands back the video, on the error (owner, 2026-10-29).
         if (vgCfg.deleteEndpoint !== "" && !this.keepStored) {
-          const deleteUrl = appendVideoAuth(
-            videoPollURL(vgCfg.deleteEndpoint, base, this.id),
-            this.provider,
-            cfg,
-          );
+          const deleteUrl = videoPollURL(vgCfg.deleteEndpoint, base, this.id);
           try {
             await deleteText(deleteUrl, headers, this.provider.timeoutMs);
           } catch (err) {
@@ -241,7 +229,7 @@ export async function videoSubmit(
 
   try {
     const wire = buildVideoWire(prepared);
-    // Bedrock (SigV4) signs the submit POST; the bearer/query-param header map
+    // Bedrock (SigV4) signs the submit POST; the auth header map
     // does not apply. Region/secret/session come from the AWS env vars.
     const respText =
       cfg.authScheme === "SigV4"
@@ -458,7 +446,7 @@ function videoHint(
 //     header.
 //   - VideoBedrock (Nova Reel) nests the prompt under modelInput and carries
 //     the caller S3 URI under outputDataConfig, and is signed with SigV4 (the
-//     bearer/query-param header map does not apply).
+//     auth header map does not apply).
 //
 // The body and any per-shape headers are selected by wire shape (never
 // provider name); the poll handle id is always read from the config-declared
@@ -606,12 +594,8 @@ function buildVideoWire(
   }
   // {model} in the submit endpoint is substituted with the per-call model
   // (Veo's :predictLongRunning path); a no-op for providers that carry the
-  // model in the body. A query-param provider's key is appended last.
-  const submitUrl = appendVideoAuth(
-    baseUrl + variant.endpoint.replace("{model}", model),
-    provider,
-    cfg,
-  );
+  // model in the body.
+  const submitUrl = baseUrl + variant.endpoint.replace("{model}", model);
   return { url: submitUrl, headers: postHeaders, body: writeJson(body) };
 }
 
@@ -1260,26 +1244,10 @@ function pathEscapeSegment(s: string): string {
   return encodeURIComponent(s).replace(/%3A/gi, ":");
 }
 
-// appendVideoAuth appends the provider's query-param API key to a video URL
-// when the provider authenticates that way; a no-op for header-auth
-// providers. Picks ? or & based on whether the URL already carries a query
-// string.
-function appendVideoAuth(
-  url: string,
-  provider: Provider,
-  cfg: ProviderSpec,
-): string {
-  if (cfg.authScheme !== "QueryParamKey" || !cfg.authQueryParam) {
-    return url;
-  }
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-}
-
 // downloadVideoBytes fetches the finished video for download-delivery providers
 // (vgCfg.outputDelivery === DeliveryDownload, e.g. OpenRouter). The poll result placed
 // the temporary fetch URI in VideoData.url; this GETs each one (carrying the
-// provider's query-param auth when applicable) and moves the payload into
+// provider's auth headers) and moves the payload into
 // VideoData.bytes, clearing url so the source-XOR contract holds (VID-004):
 // download delivery returns bytes, never a url.
 async function downloadVideoBytes(
@@ -1290,8 +1258,7 @@ async function downloadVideoBytes(
   const headers = buildAuthHeaders(provider, cfg);
   for (const video of resp.videos) {
     if (!video.url) continue;
-    const fetchUrl = appendVideoAuth(video.url, provider, cfg);
-    video.bytes = await fetchBytes(fetchUrl, headers, provider.timeoutMs);
+    video.bytes = await fetchBytes(video.url, headers, provider.timeoutMs);
     video.url = "";
   }
   return resp;
@@ -1658,7 +1625,7 @@ async function fetchText(
 
 // deleteText sends a bodiless DELETE (the Gemini Omni stored-job delete,
 // HANDOFF-109). A 4xx/5xx is an APIError, like fetchText. It goes through
-// sendHTTP, so a transport failure on a query-param provider's URL is redacted (VULN-001).
+// sendHTTP, so a transport failure does not expose the request URL (VULN-001).
 async function deleteText(
   url: string,
   headers: Record<string, string>,
