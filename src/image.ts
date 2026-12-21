@@ -398,12 +398,7 @@ function buildImageWire(prepared: PreparedImage): ImageWire {
   if (variant.endpoint) {
     url = baseUrl + variant.endpoint;
   } else {
-    let endpoint = (cfg.endpoint || "").replaceAll("{model}", request.model);
-    if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-      const sep = endpoint.includes("?") ? "&" : "?";
-      endpoint = `${endpoint}${sep}${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-    }
-    url = baseUrl + endpoint;
+    url = baseUrl + (cfg.endpoint || "").replaceAll("{model}", request.model);
   }
 
   if (variant.shape === "MultipartForm") {

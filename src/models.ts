@@ -385,12 +385,7 @@ export function buildCatalogueUrl(
   endpoint: string,
 ): string {
   const base = baseUrlOverride(provider) || pcfg.baseUrl;
-  let url = base + endpoint;
-  if (pcfg.authScheme === "QueryParamKey" && pcfg.authQueryParam) {
-    const sep = url.includes("?") ? "&" : "?";
-    url = `${url}${sep}${pcfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-  }
-  return url;
+  return base + endpoint;
 }
 
 // The catalogue-list request carries only the provider auth (+ any required /

@@ -1348,8 +1348,8 @@ export function buildAuthHeaders(
   return headers;
 }
 
-// buildUrl adds the region and a query-parameter key to a URL whose model
-// placeholder requestPath has already filled.
+// buildUrl fills the region into a URL whose model placeholder requestPath
+// has already filled. The API key travels in a header, never in the URL.
 export function buildUrl(
   url: string,
   provider: Provider,
@@ -1358,10 +1358,6 @@ export function buildUrl(
   if (cfg.regionEnvVar) {
     const region = process.env[cfg.regionEnvVar] || "";
     url = url.replaceAll("{region}", region);
-  }
-  if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-    const sep = url.includes("?") ? "&" : "?";
-    url = `${url}${sep}${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
   }
   return url;
 }

@@ -48,10 +48,7 @@ export async function uploadFile(
 
   try {
     const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
-    let uploadUrl = baseUrl + fu.endpoint;
-    if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-      uploadUrl = `${uploadUrl}?${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-    }
+    const uploadUrl = baseUrl + fu.endpoint;
 
     const headers = buildAuthHeaders(provider, cfg);
     if (fu.betaHeader) {

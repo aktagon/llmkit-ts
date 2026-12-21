@@ -127,14 +127,11 @@ async function applyResource(
     };
 
     const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
-    let createUrl = baseUrl + lc.createEndpoint;
+    const createUrl = baseUrl + lc.createEndpoint;
     const headers: Record<string, string> = {
       "content-type": "application/json",
     };
-    if (cfg.authScheme === "QueryParamKey" && cfg.authQueryParam) {
-      const sep = createUrl.includes("?") ? "&" : "?";
-      createUrl += `${sep}${cfg.authQueryParam}=${encodeURIComponent(provider.apiKey)}`;
-    } else if (cfg.authScheme === "BearerToken") {
+    if (cfg.authScheme === "BearerToken") {
       headers[cfg.authHeader] = `${cfg.authPrefix} ${provider.apiKey}`;
     } else if (cfg.authScheme === "HeaderAPIKey") {
       headers[cfg.authHeader] = provider.apiKey;
