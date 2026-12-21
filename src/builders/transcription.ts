@@ -121,7 +121,7 @@ class TranscriptionJobAdapter implements JobAdapter<TranscriptionResponse> {
     private readonly headers: Record<string, string>,
     private readonly pollUrl: string,
     private readonly tcCfg: TranscriptionDef,
-    private readonly timeoutMs: number | undefined,
+    private readonly via: Pick<Provider, "timeoutMs" | "fetch">,
   ) {}
 
   config(): LifecycleConfig {
@@ -129,7 +129,7 @@ class TranscriptionJobAdapter implements JobAdapter<TranscriptionResponse> {
   }
 
   async poll(signal?: AbortSignal): Promise<PollBody> {
-    const text = await fetchText(this.pollUrl, this.headers, this.timeoutMs, signal);
+    const text = await fetchText(this.pollUrl, this.headers, this.via, signal);
     return new PollBody(JSON.parse(text) as Record<string, unknown>);
   }
 
@@ -177,7 +177,7 @@ function newTranscriptionAdapter(
     pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
     pollTimeoutMs: options.pollTimeoutMs ?? DEFAULT_POLL_TIMEOUT_MS,
   };
-  return new TranscriptionJobAdapter(lc, headers, pollUrl, tcCfg, handle.provider.timeoutMs);
+  return new TranscriptionJobAdapter(lc, headers, pollUrl, tcCfg, handle.provider);
 }
 
 /**
@@ -198,6 +198,7 @@ export async function transcriptionSubmit(
     apiKey: b.client.provider.apiKey,
     headers: b.client.provider.headers,
     timeoutMs: b.client.provider.timeoutMs,
+    fetch: b.client.provider.fetch,
   };
   if (b.client.provider.baseUrl) {
     provider.baseUrl = b.client.provider.baseUrl;
@@ -254,7 +255,7 @@ export async function transcriptionSubmit(
       headers,
       url,
       bytes,
-      provider.timeoutMs,
+      provider,
       call?.signal,
     );
     firePost(b._middleware as MiddlewareFn[], {
@@ -284,7 +285,7 @@ async function dispatchTranscriptionSubmit(
   headers: Record<string, string>,
   audioUrl: string,
   bytes: Uint8Array | undefined,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   // Upload hop (STT-005): a bytes part is uploaded first to obtain a URL the
@@ -300,7 +301,8 @@ async function dispatchTranscriptionSubmit(
     const uploadResp = await sendHTTP(
       base + tcCfg.uploadEndpoint,
       { method: "POST", headers: uploadHeaders, body: buf, signal },
-      timeoutMs,
+      via.timeoutMs,
+      via.fetch,
     );
     const uploadText = await uploadResp.text();
     if (!uploadResp.ok) {
@@ -325,7 +327,7 @@ async function dispatchTranscriptionSubmit(
     base + tcCfg.submitEndpoint,
     { audio_url: audioURL },
     headers,
-    timeoutMs,
+    via,
     signal,
   );
   const raw = JSON.parse(submitText) as Record<string, unknown>;
@@ -358,6 +360,7 @@ export async function transcriptionTranscribe(
     apiKey: b.client.provider.apiKey,
     headers: b.client.provider.headers,
     timeoutMs: b.client.provider.timeoutMs,
+    fetch: b.client.provider.fetch,
   };
   if (b.client.provider.baseUrl) {
     provider.baseUrl = b.client.provider.baseUrl;
@@ -421,6 +424,7 @@ export async function transcriptionTranscribe(
       base + tcCfg.submitEndpoint,
       { method: "POST", headers, body: form.body, signal: call?.signal },
       provider.timeoutMs,
+      provider.fetch,
     );
     const respText = await resp.text();
     if (!resp.ok) {
@@ -638,7 +642,7 @@ async function postJson(
   url: string,
   body: Record<string, unknown>,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -649,7 +653,8 @@ async function postJson(
       body: writeJson(body),
       signal,
     },
-    timeoutMs,
+    via.timeoutMs,
+    via.fetch,
   );
   const text = await resp.text();
   if (!resp.ok) {
@@ -665,10 +670,10 @@ async function postJson(
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resp = await sendHTTP(url, { headers, signal }, timeoutMs);
+  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
     throw new APIError(

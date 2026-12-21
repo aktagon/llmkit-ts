@@ -1306,7 +1306,7 @@ export async function executeRequest(
     headers,
     body: jsonBody,
     signal: options.signal,
-  }, provider.timeoutMs);
+  }, provider.timeoutMs, provider.fetch);
   const text = await httpResp.text();
   return { status: httpResp.status, ok: httpResp.ok, text };
 }

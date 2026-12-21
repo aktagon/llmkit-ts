@@ -215,7 +215,7 @@ async function fetchList(
         scoped.target,
         pcfg,
         cfg.parserKind,
-        scoped.client.provider.timeoutMs,
+        scoped.client.provider,
         signal,
       );
       records.push(...page.records);
@@ -285,6 +285,7 @@ export async function catalogueRunGet(
       url,
       { method: "GET", headers, signal: call?.signal },
       scoped.client.provider.timeoutMs,
+      scoped.client.provider.fetch,
     );
     const text = await httpResp.text();
     if (!httpResp.ok) {
@@ -311,11 +312,11 @@ async function fetchCataloguePage(
   provider: Provider,
   pcfg: ProviderSpec,
   parserKind: string,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<ParsedModelsPage> {
   const headers = buildCatalogueHeaders(provider, pcfg);
-  const httpResp = await sendHTTP(reqUrl, { method: "GET", headers, signal }, timeoutMs);
+  const httpResp = await sendHTTP(reqUrl, { method: "GET", headers, signal }, via.timeoutMs, via.fetch);
   const text = await httpResp.text();
   if (!httpResp.ok) {
     throw mapCatalogueHttpErr(httpResp.status, text);

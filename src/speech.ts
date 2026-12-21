@@ -76,7 +76,7 @@ export async function generateSpeech(
       headers: wire.headers,
       body: wire.body,
       signal: options.signal,
-    }, provider.timeoutMs);
+    }, provider.timeoutMs, provider.fetch);
 
     // Read the raw bytes: the OpenAI shape returns binary audio (not JSON), so
     // we cannot text-decode + JSON.parse unconditionally.

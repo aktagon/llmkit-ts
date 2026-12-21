@@ -130,7 +130,7 @@ export async function submitBatch(
     let body: Uint8Array;
     if (bc.inputMode === "FileReferenceInput") {
       const jsonl = await buildBatchJsonl(items, provider, cfg, bc, options);
-      const fileId = await uploadBatchFile(base, jsonl, bc, headers, provider.timeoutMs, options.signal);
+      const fileId = await uploadBatchFile(base, jsonl, bc, headers, provider, options.signal);
       const payload: Record<string, unknown> = {
         [bc.inputField]: fileId,
         endpoint: bc.endpointPath,
@@ -165,6 +165,7 @@ export async function submitBatch(
         signal: options.signal,
       },
       provider.timeoutMs,
+      provider.fetch,
     );
     const respText = await httpResp.text();
     if (!httpResp.ok) {
@@ -240,7 +241,7 @@ class BatchJobAdapter implements JobAdapter<PromptResponse[]> {
   }
 
   async poll(signal?: AbortSignal): Promise<PollBody> {
-    const text = await fetchText(this.pollUrl, this.headers, this.handle.provider.timeoutMs, signal);
+    const text = await fetchText(this.pollUrl, this.headers, this.handle.provider, signal);
     return new PollBody(JSON.parse(text) as Record<string, unknown>);
   }
 
@@ -336,20 +337,20 @@ async function fetchBatchResults(
   let status = finalStatus;
   if ((status === undefined || status === null) && needsStatus) {
     const pollUrl = base + lc.createEndpoint + "/" + handle.id;
-    status = JSON.parse(await fetchText(pollUrl, headers, handle.provider.timeoutMs, signal)) as unknown;
+    status = JSON.parse(await fetchText(pollUrl, headers, handle.provider, signal)) as unknown;
   }
 
   const sources: string[] = [];
   if (lc.resultEndpoint) {
     const url = base + lc.resultEndpoint.replace("{id}", handle.id);
-    sources.push(await fetchText(url, headers, handle.provider.timeoutMs, signal));
+    sources.push(await fetchText(url, headers, handle.provider, signal));
   }
   for (const idPath of [lc.resultFileIdPath, lc.errorFileIdPath]) {
     if (!idPath) continue;
     const fileId = extractPath(status, idPath);
     if (!fileId) continue;
     const fileUrl = base + lc.fileContentEndpoint.replace("{id}", fileId);
-    sources.push(await fetchText(fileUrl, headers, handle.provider.timeoutMs, signal));
+    sources.push(await fetchText(fileUrl, headers, handle.provider, signal));
   }
   if (sources.length === 0) {
     throw new APIError(
@@ -450,7 +451,7 @@ async function uploadBatchFile(
   jsonl: Uint8Array,
   bc: BatchDef,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const form = new FormData();
@@ -460,7 +461,8 @@ async function uploadBatchFile(
   const httpResp = await sendHTTP(
     base + "/v1/files",
     { method: "POST", headers, body: form, signal },
-    timeoutMs,
+    via.timeoutMs,
+    via.fetch,
   );
   const text = await httpResp.text();
   if (!httpResp.ok) {
@@ -644,10 +646,10 @@ function batchRequestIndex(id: string): number | undefined {
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resp = await sendHTTP(url, { headers, signal }, timeoutMs);
+  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
     throw new APIError(

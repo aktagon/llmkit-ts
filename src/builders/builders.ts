@@ -8,7 +8,7 @@
 // legacy functional API is deleted.
 
 import type { CallOptions, ListCallArgs } from "../call_options.ts";
-import type { Capability, SpeechLine, SpeechSpeaker, Tool } from "../types.ts";
+import type { Capability, FetchFunction, SpeechLine, SpeechSpeaker, Tool } from "../types.ts";
 import type { Part } from "../image.ts";
 import type { AudioData, File, ImageData, ImageHints, ImageResponse, LiveResult, MediaRef, Message, ModelInfo, MusicHints, MusicResponse, ProviderTurn, Request, Response, SafetySetting, SpeechHints, SpeechResponse, ToolCall, ToolDefinition, ToolResult, TranscriptSegment, TranscriptionResponse, VideoData, VideoHints, VideoResponse, WireRequest } from "../structs.ts";
 import type { MiddlewareFn } from "../providers/middleware.ts";
@@ -37,6 +37,8 @@ export interface ProviderConfig {
   headers?: Record<string, string>;
   /** Wait for the next response bytes, in ms (Client.timeout, BUG-062). 0 disables. */
   timeoutMs?: number;
+  /** Sends every provider request of this client (Client.httpClient, ADR-112). Unset means `fetch`. */
+  fetch?: FetchFunction;
 }
 
 function clone<T extends object>(b: T): T {
@@ -102,6 +104,9 @@ export class Client {
 
   /** Override the provider's default base URL. Required for providers whose default base URL is a template the caller must substitute (e.g. Vertex AI) and to point an OpenAI-compatible provider or gateway at a self-hosted endpoint. Returns the same Client for chaining. */
   baseURL(url: string): this { this.provider.baseUrl = url; return this; }
+
+  /** Set the function that sends every provider request of this client and of every job handle it returns. It has the signature of `fetch` and must return a response whose body is a web stream. The function owns proxy, certificates and redirects. The timeout setting still applies. Returns the same Client for chaining. */
+  httpClient(fetchFn: FetchFunction): this { this.provider.fetch = fetchFn; return this; }
 
   /** Set how long this client waits for the next bytes from the provider, in milliseconds, before the request fails with a timeout error. The wait covers the response headers and every gap between body chunks, so a long healthy stream never times out. 0 disables it. Returns the same Client for chaining. */
   timeout(ms: number): this { this.provider.timeoutMs = ms; return this; }

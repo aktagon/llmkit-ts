@@ -9,6 +9,7 @@
 // aborts the request; the two compose with AbortSignal.any.
 
 import { DEFAULT_TIMEOUT_MS } from "./builders/builders.ts";
+import type { FetchFunction } from "./types.ts";
 
 // baseUrlOverride is the caller's base URL (Client.baseURL) with trailing
 // slashes removed, or "" when unset. Every request URL is built as base +
@@ -32,7 +33,48 @@ function redactFetchError(err: unknown): unknown {
   return err;
 }
 
-async function fetchRedacted(url: string, init: RequestInit): Promise<Response> {
+// ADR-112 decision 6: a function the caller supplied (Client.httpClient) may
+// put the request URL in the message of the error it throws, and a caller's
+// base URL can hold a secret in its path or query. The URL is replaced with
+// its host name in the message and the stack; the error object stays the same
+// one, so a caller's abort reason keeps its identity.
+function redactSuppliedFetchError(err: unknown, url: string): unknown {
+  let hostname: string;
+  let href: string;
+  try {
+    const parsed = new URL(url);
+    hostname = parsed.hostname;
+    href = parsed.href;
+  } catch {
+    return redactFetchError(err);
+  }
+  const strip = (text: string) => text.replaceAll(url, hostname).replaceAll(href, hostname);
+  if (typeof err === "string") return strip(err);
+  if (err === null || typeof err !== "object") return err;
+  for (const key of ["message", "stack"] as const) {
+    const value = (err as Record<string, unknown>)[key];
+    if (typeof value !== "string") continue;
+    const stripped = strip(value);
+    if (stripped === value) continue;
+    // DOMException declares message on its prototype as a getter; an own
+    // property takes its place.
+    Object.defineProperty(err, key, { value: stripped, writable: true, configurable: true });
+  }
+  return redactFetchError(err);
+}
+
+async function fetchRedacted(
+  url: string,
+  init: RequestInit,
+  fetchFn: FetchFunction | undefined,
+): Promise<Response> {
+  if (fetchFn) {
+    try {
+      return await fetchFn(url, init);
+    } catch (err) {
+      throw redactSuppliedFetchError(err, url);
+    }
+  }
   try {
     return await fetch(url, init);
   } catch (err) {
@@ -40,13 +82,18 @@ async function fetchRedacted(url: string, init: RequestInit): Promise<Response> 
   }
 }
 
+// sendHTTP sends one provider request. `fetchFn` is the function the caller
+// supplied with Client.httpClient (Provider.fetch); when unset the request
+// goes to the global fetch. Either way the function receives `init` with the
+// timeout's signal composed with the caller's, so both reach it unchanged.
 export async function sendHTTP(
   url: string,
   init: RequestInit,
   timeoutMs: number | undefined,
+  fetchFn?: FetchFunction,
 ): Promise<Response> {
   const ms = timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  if (ms <= 0) return fetchRedacted(url, init);
+  if (ms <= 0) return fetchRedacted(url, init, fetchFn);
 
   const ctl = new AbortController();
   const signal = init.signal ? AbortSignal.any([init.signal, ctl.signal]) : ctl.signal;
@@ -67,7 +114,7 @@ export async function sendHTTP(
   arm();
   let resp: Response;
   try {
-    resp = await fetchRedacted(url, { ...init, signal });
+    resp = await fetchRedacted(url, { ...init, signal }, fetchFn);
   } finally {
     disarm();
   }
