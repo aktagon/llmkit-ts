@@ -79,7 +79,7 @@ export async function generateMusic(
       headers: wire.headers,
       body: wire.body,
       signal: options.signal,
-    }, provider.timeoutMs);
+    }, provider.timeoutMs, provider.fetch);
 
     const respText = await httpResp.text();
     if (!httpResp.ok) {

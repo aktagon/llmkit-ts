@@ -144,7 +144,7 @@ async function applyResource(
       headers,
       body: writeJson(createBody),
       signal: options.signal,
-    }, provider.timeoutMs);
+    }, provider.timeoutMs, provider.fetch);
     const respText = await httpResp.text();
     if (!httpResp.ok) {
       throw new APIError(

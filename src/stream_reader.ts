@@ -138,7 +138,7 @@ export async function openStream(
     headers: { "content-type": "application/json", ...headers },
     body: writeJson(body),
     signal: options.signal,
-  }, provider.timeoutMs);
+  }, provider.timeoutMs, provider.fetch);
 
   if (!httpResp.ok) {
     const errText = await httpResp.text();

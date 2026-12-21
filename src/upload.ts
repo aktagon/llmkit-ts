@@ -86,7 +86,7 @@ export async function uploadFile(
       headers,
       body: form.body,
       signal: options.signal,
-    }, provider.timeoutMs);
+    }, provider.timeoutMs, provider.fetch);
     const respText = await httpResp.text();
     if (!httpResp.ok) {
       throw new APIError(

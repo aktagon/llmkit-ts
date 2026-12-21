@@ -93,6 +93,8 @@ export type { FinishReason } from "./providers/providers.ts";
 export type { Tool } from "./types.ts";
 // The per-call options every sending call takes last: `{ signal }` (BUG-064).
 export type { CallOptions } from "./call_options.ts";
+// The function a caller supplies with Client.httpClient (ADR-112).
+export type { FetchFunction } from "./types.ts";
 export type {
   ImageResponse,
   ImageData,

@@ -34,7 +34,26 @@ export interface Provider {
   headers?: Record<string, string>;
   /** Wait for the next response bytes, in ms (Client.timeout, BUG-062). 0 disables. */
   timeoutMs?: number;
+  /**
+   * The function that sends this provider's requests (Client.httpClient).
+   * Unset means the runtime's global fetch. A job handle keeps the Provider
+   * of the client that returned it, so its polls use the same function. A
+   * Provider built by hand, for example to resume a handle from a saved job
+   * id, uses the global fetch unless this field is set on it.
+   */
+  fetch?: FetchFunction;
 }
+
+/**
+ * FetchFunction sends one HTTP request and resolves with its response. It has
+ * the signature of the global fetch, so a caller can route requests through a
+ * proxy, a custom certificate authority, mutual TLS or their own tracing. The
+ * response body must be a web ReadableStream, as fetch returns. The function
+ * must honour init.signal: it carries the client's timeout and the call's own
+ * signal. The function applies its own redirect policy, including which
+ * headers it sends to the new host.
+ */
+export type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 /**
  * Capability names one of the SDK's modelled capabilities. The set mirrors

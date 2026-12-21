@@ -41,6 +41,7 @@ function imageCall(
     apiKey: b.client.provider.apiKey,
     headers: b.client.provider.headers,
     timeoutMs: b.client.provider.timeoutMs,
+    fetch: b.client.provider.fetch,
   };
   if (b.client.provider.baseUrl) {
     provider.baseUrl = b.client.provider.baseUrl;

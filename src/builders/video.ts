@@ -171,8 +171,8 @@ export class VideoHandle {
       const respText = sigV4
         ? await sigV4Get(pollUrl, this.provider, cfg, signal)
         : vertexPoll
-          ? await postJsonText(pollUrl, vertexPollBody, headers, this.provider.timeoutMs, signal)
-          : await fetchText(pollUrl, headers, this.provider.timeoutMs, signal);
+          ? await postJsonText(pollUrl, vertexPollBody, headers, this.provider, signal)
+          : await fetchText(pollUrl, headers, this.provider, signal);
       const raw = JSON.parse(respText) as unknown;
       const result = parseVideoPoll(vgCfg, cfg, raw);
       if (result) {
@@ -180,7 +180,7 @@ export class VideoHandle {
         // terminal poll carried a file reference, not a video URL — resolve it
         // with one more GET before returning.
         let finalResult = vgCfg.fileEndpoint
-          ? await resolveVideoFile(base, vgCfg, raw, headers, this.provider.timeoutMs, signal)
+          ? await resolveVideoFile(base, vgCfg, raw, headers, this.provider, signal)
           : result;
         // Delivery dispatch (VID-005). Download-delivery providers
         // (OpenRouter) returned a temporary fetch URI in VideoData.url; GET it and fill
@@ -201,7 +201,7 @@ export class VideoHandle {
         if (vgCfg.deleteEndpoint !== "" && !this.keepStored) {
           const deleteUrl = videoPollURL(vgCfg.deleteEndpoint, base, this.id);
           try {
-            await deleteText(deleteUrl, headers, this.provider.timeoutMs, signal);
+            await deleteText(deleteUrl, headers, this.provider, signal);
           } catch (err) {
             throw new VideoDeleteError(this.id, finalResult, err);
           }
@@ -244,7 +244,7 @@ export async function videoSubmit(
     const respText =
       cfg.authScheme === "SigV4"
         ? await sigV4PostJson(wire.url, wire.body, provider, cfg, call?.signal)
-        : await postJson(wire.url, wire.body, wire.headers, provider.timeoutMs, call?.signal);
+        : await postJson(wire.url, wire.body, wire.headers, provider, call?.signal);
     const requestId = readVideoHandle(respText, vgCfg);
     firePost(b._middleware as MiddlewareFn[], {
       ...baseEvent,
@@ -305,6 +305,7 @@ function videoProvider(b: Video): Provider {
     apiKey: b.client.provider.apiKey,
     headers: b.client.provider.headers,
     timeoutMs: b.client.provider.timeoutMs,
+    fetch: b.client.provider.fetch,
   };
   if (b.client.provider.baseUrl) {
     provider.baseUrl = b.client.provider.baseUrl;
@@ -1108,7 +1109,7 @@ async function resolveVideoFile(
   vgCfg: VideoGenDef,
   pollRaw: unknown,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<VideoResponse> {
   const root = pollRaw as { file_id?: unknown };
@@ -1121,7 +1122,7 @@ async function resolveVideoFile(
     );
   }
   const fileUrl = base + vgCfg.fileEndpoint.replace("{file_id}", fileId);
-  const fileText = await fetchText(fileUrl, headers, timeoutMs, signal);
+  const fileText = await fetchText(fileUrl, headers, via, signal);
   const fileRaw = JSON.parse(fileText) as unknown;
   return videoResultFromMinimaxFile(vgCfg, fileRaw);
 }
@@ -1270,7 +1271,7 @@ async function downloadVideoBytes(
   const headers = buildAuthHeaders(provider, cfg);
   for (const video of resp.videos) {
     if (!video.url) continue;
-    video.bytes = await fetchBytes(video.url, headers, provider.timeoutMs, signal);
+    video.bytes = await fetchBytes(video.url, headers, provider, signal);
     video.url = "";
   }
   return resp;
@@ -1567,7 +1568,7 @@ async function postJson(
   url: string,
   jsonBody: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1578,7 +1579,8 @@ async function postJson(
       body: jsonBody,
       signal,
     },
-    timeoutMs,
+    via.timeoutMs,
+    via.fetch,
   );
   const text = await resp.text();
   if (!resp.ok) {
@@ -1598,7 +1600,7 @@ async function postJsonText(
   url: string,
   jsonBody: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1609,7 +1611,8 @@ async function postJsonText(
       body: jsonBody,
       signal,
     },
-    timeoutMs,
+    via.timeoutMs,
+    via.fetch,
   );
   const text = await resp.text();
   if (!resp.ok) {
@@ -1625,10 +1628,10 @@ async function postJsonText(
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resp = await sendHTTP(url, { headers, signal }, timeoutMs);
+  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
     throw new APIError(
@@ -1646,10 +1649,10 @@ async function fetchText(
 async function deleteText(
   url: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resp = await sendHTTP(url, { method: "DELETE", headers, signal }, timeoutMs);
+  const resp = await sendHTTP(url, { method: "DELETE", headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
     throw new APIError(
@@ -1664,10 +1667,10 @@ async function deleteText(
 async function fetchBytes(
   url: string,
   headers: Record<string, string>,
-  timeoutMs: number | undefined,
+  via: Pick<Provider, "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const resp = await sendHTTP(url, { headers, signal }, timeoutMs);
+  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   if (!resp.ok) {
     const text = await resp.text();
     throw new APIError(
@@ -1711,6 +1714,7 @@ async function sigV4PostJson(
     url,
     { method: "POST", headers, body: jsonBody, signal },
     provider.timeoutMs,
+    provider.fetch,
   );
   const text = await resp.text();
   if (!resp.ok) {
@@ -1744,7 +1748,7 @@ async function sigV4Get(
     cfg.serviceName,
     "GET",
   );
-  const resp = await sendHTTP(url, { method: "GET", headers, signal }, provider.timeoutMs);
+  const resp = await sendHTTP(url, { method: "GET", headers, signal }, provider.timeoutMs, provider.fetch);
   const text = await resp.text();
   if (!resp.ok) {
     throw new APIError(
