@@ -193,6 +193,22 @@ const IMAGE_GEN: Partial<Record<ProviderName, ImageGenDef>> = {
         maxInputImages: 0,
         supportsImageInput: true,
       },
+      {
+        modelId: "gpt-image-2.6-flare",
+        label: "GPT Image 2.6 Flare",
+        aspectRatios: [],
+        imageSizes: [],
+        maxInputImages: 0,
+        supportsImageInput: true,
+      },
+      {
+        modelId: "gpt-image-2.6-sunburst",
+        label: "GPT Image 2.6 Sunburst",
+        aspectRatios: [],
+        imageSizes: [],
+        maxInputImages: 0,
+        supportsImageInput: true,
+      },
     ],
   },
   openrouter: {
