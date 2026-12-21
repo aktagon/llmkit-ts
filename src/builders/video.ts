@@ -606,7 +606,7 @@ function buildVideoWire(
   }
   // {model} in the submit endpoint is substituted with the per-call model
   // (Veo's :predictLongRunning path); a no-op for providers that carry the
-  // model in the body. Query-param auth (Google ?key=) is appended last.
+  // model in the body. A query-param provider's key is appended last.
   const submitUrl = appendVideoAuth(
     baseUrl + variant.endpoint.replace("{model}", model),
     provider,
@@ -1260,10 +1260,9 @@ function pathEscapeSegment(s: string): string {
 }
 
 // appendVideoAuth appends the provider's query-param API key to a video URL
-// when the provider authenticates that way (Google ?key=); a no-op for
-// bearer-header providers (every other video provider). Picks ? or & based on
-// whether the URL already carries a query string (the Files-API download URI
-// arrives with ?alt=media).
+// when the provider authenticates that way; a no-op for header-auth
+// providers. Picks ? or & based on whether the URL already carries a query
+// string.
 function appendVideoAuth(
   url: string,
   provider: Provider,
@@ -1658,7 +1657,7 @@ async function fetchText(
 
 // deleteText sends a bodiless DELETE (the Gemini Omni stored-job delete,
 // HANDOFF-109). A 4xx/5xx is an APIError, like fetchText. It goes through
-// sendHTTP, so a transport failure on a ?key= URL is redacted (VULN-001).
+// sendHTTP, so a transport failure on a query-param provider's URL is redacted (VULN-001).
 async function deleteText(
   url: string,
   headers: Record<string, string>,

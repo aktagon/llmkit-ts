@@ -193,8 +193,7 @@ export function speechHint(model: SpeechModelDef | undefined, request: SpeechReq
 // SpeechGemini is an Interactions API POST whose audio sits in steps[];
 // SpeechMiniMax is a flat-JSON POST whose reply carries hex audio at data.audio;
 // SpeechXAI is a flat-JSON POST whose response body is the raw audio bytes.
-// Query-param-key providers (Google) carry the key in the URL, as on every
-// other Google call.
+// A query-param provider carries the key in the URL.
 function dispatchSpeechHTTP(
   cfg: ProviderSpec,
   sgCfg: SpeechGenDef,

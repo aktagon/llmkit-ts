@@ -15,7 +15,7 @@ const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
 
 // VULN-001: Bun's fetch rejects a transport failure (refused, DNS, TLS) with
 // an error whose `path` property holds the full request URL, and a
-// QueryParamKey provider (Google) carries the API key in that URL. Drop the
+// QueryParamKey provider carries the API key in that URL. Drop the
 // property so the key cannot reach logs; message, code and errno stay.
 function redactFetchError(err: unknown): unknown {
   if (err !== null && typeof err === "object" && "path" in err) {
