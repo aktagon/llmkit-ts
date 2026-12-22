@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   });
   ```
 
+- **`ToolResult.isError`.** The property is `true` when the tool failed or
+  the model called a tool that is not registered. The agent sets it, and
+  leaves it unset on a result that succeeded. It is on the tool turn in
+  `messages`, on the `tool_result` stream event and in a saved history.
+  `saveHistory` writes `is_error` only when it is true, and `loadHistory`
+  reads a history without the key as not an error, so a history saved by an
+  earlier version still loads. A `ToolResult` you build yourself is sent as
+  you built it: the SDK adds no `error: ` prefix and does not compare the
+  flag with the text.
+
 - **Cancel any call with an `AbortSignal`.** Every call that sends a request
   takes `{ signal }` as its last argument: `prompt`, `stream` and `batch` on
   text, `prompt` and `stream` on an agent, `generate` on image, music and
@@ -89,6 +99,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING — a failed tool is marked as failed in the request.** When a
+  tool throws, or the model calls a tool that is not registered, the next
+  request tells the provider that the tool failed, where the provider has a
+  field for it. The result text still starts with `error: `.
+  - Anthropic: the `tool_result` block carries `"is_error": true`.
+  - Google: the function response is `{"error": <text>}`; before, it was
+    `{"result": <text>}`.
+  - Bedrock: the `toolResult` carries `"status": "error"`. AWS documents this
+    field for Amazon Nova and Anthropic Claude 3 and 4 models only.
+  - OpenAI, Grok, Deepseek and the other Chat Completions providers have no
+    such field. Their requests do not change.
+  - A request after a successful tool is the same as before.
+- **BREAKING — the `tool_call` post event of a tool that is not registered
+  carries an error.** `err` is an `Error` with the message
+  `unknown tool "<name>"` and `errType` is `error`, so middleware and
+  telemetry record a failure. Before, the event had no error. The result text
+  is `error: unknown tool "<name>"` with the name as the model wrote it, as
+  before.
+- **BREAKING — an aborted signal ends the run when a tool returns.** When the
+  `signal` passed to `prompt` or `stream` on an agent has aborted by the time
+  a tool returns or throws, the call rejects with the signal's reason. The
+  tool's result is not recorded and not sent to the model, and the
+  `tool_call` post event carries the reason as `err` and no `result`. Before,
+  the result was recorded, a tool that threw its abort error produced an
+  `error: ` result, and the next request was what rejected. A tool still
+  receives no signal, so a slow tool runs to its end first. Any other value a
+  tool throws becomes an error result, as before.
 - **BREAKING — the `APIError` constructor takes one object.** The four
   positional arguments are replaced by an object with named fields.
   `provider`, `statusCode` and `message` are required. The new exported type

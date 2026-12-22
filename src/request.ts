@@ -908,8 +908,7 @@ function bedrockContent(parts: Part[], cfg: ProviderSpec): Array<Record<string, 
     }
     if (hasPart(p, "toolCall")) return [requestToolCall(p.toolCall, cfg)];
     if (hasPart(p, "toolResult")) {
-      const r = p.toolResult;
-      return [{ toolResult: { toolUseId: r.toolUseId, content: [{ text: r.content }] } }];
+      return [bedrockToolResultBlock(p.toolResult, cfg.toolResultErrorEncoding)];
     }
     return [{ text: hasPart(p, "text") ? p.text : "" }];
   });
@@ -958,10 +957,11 @@ function googleParts(
     if (hasPart(p, "toolCall")) return requestToolCall(p.toolCall, cfg);
     if (hasPart(p, "toolResult")) {
       const r = p.toolResult;
+      const failed = r.isError && cfg.toolResultErrorEncoding === TOOL_ERROR_RESPONSE_KEY;
       return {
         functionResponse: {
           name: idToName.get(r.toolUseId) || r.toolUseId,
-          response: { result: r.content },
+          response: failed ? { error: r.content } : { result: r.content },
         },
       };
     }
@@ -1013,7 +1013,12 @@ function flatProjectedEntry(
     const results = m.parts.flatMap((p) => (hasPart(p, "toolResult") ? [p.toolResult] : []));
     // Anthropic puts every result in one user message (ADR-100 MSG-009).
     if (anthropic) {
-      return [{ role: "user", content: results.map(anthropicToolResultBlock) }];
+      return [
+        {
+          role: "user",
+          content: results.map((r) => anthropicToolResultBlock(r, cfg.toolResultErrorEncoding)),
+        },
+      ];
     }
     return results.map((r) => (responses ? responsesToolResult(r) : openAIToolResult(r)));
   }
@@ -1223,12 +1228,47 @@ function responsesFunctionCall(c: ToolCall): Record<string, unknown> {
   };
 }
 
-function anthropicToolResultBlock(result: ToolResult): Record<string, unknown> {
-  return {
+// The values of ProviderSpec.toolResultErrorEncoding: how a provider's request
+// marks a failed tool result (ADR-088 Amendment 1, STEP-014). A provider whose
+// tool result has no error field carries "", and its request is the same for
+// a failed and a successful result. The encoders select on this fact, never
+// on the provider's name.
+//
+// The tool_result block carries is_error: true.
+const TOOL_ERROR_IS_ERROR_FLAG = "is_error_flag";
+// The functionResponse's response object is {error: <text>} in place of
+// {result: <text>}.
+const TOOL_ERROR_RESPONSE_KEY = "error_response_key";
+// The toolResult carries status: "error".
+const TOOL_ERROR_STATUS_FIELD = "status_field";
+
+// The builders write the error field only for a result with isError set, so a
+// successful result is the bytes it was before the flag existed (STEP-015).
+// The text is sent as it is in the result.
+
+function anthropicToolResultBlock(
+  result: ToolResult,
+  errorEncoding: string,
+): Record<string, unknown> {
+  const block: Record<string, unknown> = {
     type: "tool_result",
     tool_use_id: result.toolUseId,
     content: result.content,
   };
+  if (result.isError && errorEncoding === TOOL_ERROR_IS_ERROR_FLAG) block.is_error = true;
+  return block;
+}
+
+function bedrockToolResultBlock(
+  result: ToolResult,
+  errorEncoding: string,
+): Record<string, unknown> {
+  const toolResult: Record<string, unknown> = {
+    toolUseId: result.toolUseId,
+    content: [{ text: result.content }],
+  };
+  if (result.isError && errorEncoding === TOOL_ERROR_STATUS_FIELD) toolResult.status = "error";
+  return { toolResult };
 }
 
 // Responses (ADR-055) does not accept the Chat Completions tool message:

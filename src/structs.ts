@@ -617,6 +617,11 @@ export interface ToolResult {
    * content is the stringified tool return value. Tool authors that return non-string types must stringify before yielding; this stays string-typed to keep the wire shape uniform across providers.
    */
   content: string;
+
+  /**
+   * isError is true when the tool failed or was not registered (ADR-088 STEP-013). The agent loop sets it; the request encoder writes the provider's error field from it where the provider has one. False by default. A result a caller builds is sent as given: nothing checks that this flag and the content agree.
+   */
+  isError?: boolean;
 }
 
 /**
