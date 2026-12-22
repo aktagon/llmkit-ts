@@ -101,8 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reply body moves to `APIError.body`.** Before, `message` held the whole
   reply body. Now `message` holds the text the provider put in its error
   reply, and the new `body` field holds the reply body as received. When no
-  message text can be read, for example when the body is not JSON, `message`
-  is the body as before. `message` still ends with `; ` and the hint when
+  message text can be read, `message` is `HTTP <status>`; see the next entry.
+  `message` still ends with `; ` and the hint when
   the error has a hint. `body` is `""` for an error with no reply body.
 
   ```ts
@@ -130,6 +130,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `body` is not an enumerable property, so `console.log(err)` and
   `JSON.stringify(err)` do not print it. A reply body can repeat parts of the
   request. Read `err.body` when you need it.
+
+- **BREAKING — `APIError.message` is `HTTP <status>` when the reply has no
+  readable message.** Examples are `HTTP 502` and `HTTP 404`. This covers a
+  body that is not JSON, an empty body, and a JSON body whose message is
+  absent, `null`, an object or an array. Before, `message` was the whole reply
+  body, so printing the error printed the body. The reply body is in `body`,
+  unchanged.
+
+  ```ts
+  // Before: message held the gateway's HTML page.
+  if (err.message.includes("Bad Gateway")) { /* ... */ }
+
+  // After: message is "HTTP 502". Read the status, or body for the page.
+  if (err.statusCode === 502) { /* ... */ }
+  ```
 
 - **BREAKING — `APIError.retryable` follows the provider's own answer.** When
   the provider's reply carries a header that says whether to retry, that

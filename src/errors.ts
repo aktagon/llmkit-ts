@@ -6,7 +6,7 @@ export interface APIErrorInit {
   provider: string;
   /** The HTTP status; 0 when no HTTP reply is behind the error. */
   statusCode: number;
-  /** The provider's message text; the raw body when no message can be read. */
+  /** The provider's message text; `HTTP <status>`, for example `HTTP 502`, when no message can be read. Never the reply body. */
   message: string;
   /** Defaults to false. */
   retryable?: boolean;

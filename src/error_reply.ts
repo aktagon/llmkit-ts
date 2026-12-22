@@ -16,8 +16,10 @@ export type ErrorReplySpec = Pick<
 /**
  * apiErrorFromReply builds the APIError for a provider's reply. `message`,
  * `type` and `reason` are read from the body at the provider's error paths;
- * a body that is not a JSON object, or that holds no message, gives the body
- * as the message. `retryable` is the reply's value for the provider's
+ * a body that is not a JSON object, an empty body, and a message path that is
+ * absent or holds an object, an array, null or empty text give `HTTP <status>`
+ * as the message, for example `HTTP 502`. The body is never the message,
+ * because the message is printed. `retryable` is the reply's value for the provider's
  * retryable header when it is `true` or `false`, and otherwise true for 429
  * and for 500 and above. `retryAfterMs` is read by parseRetryAfterMs.
  */
@@ -30,7 +32,7 @@ export function apiErrorFromReply(
   const init: APIErrorInit = {
     provider: cfg.name,
     statusCode: status,
-    message: body,
+    message: `HTTP ${status}`,
     body,
     retryable: status === 429 || status >= 500,
   };
