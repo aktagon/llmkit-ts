@@ -274,9 +274,14 @@ function fromWirePart(raw: unknown, rawText: string | undefined): Part {
     case "tool_result": {
       const tr = objectOf(value, "tool_result");
       const toolResult: ToolResult = {
-        toolUseId: String(tr.tool_use_id ?? ""),
-        content: String(tr.content ?? ""),
+        toolUseId: toolResultString(tr, "tool_use_id"),
+        content: toolResultString(tr, "content"),
       };
+      if (tr.is_error !== undefined && typeof tr.is_error !== "boolean") {
+        throw new MalformedWireDocumentError(
+          `tool_result is_error is not a boolean: ${JSON.stringify(tr.is_error)}`,
+        );
+      }
       if (tr.is_error === true) toolResult.isError = true;
       return { toolResult };
     }
@@ -284,6 +289,18 @@ function fromWirePart(raw: unknown, rawText: string | undefined): Part {
   throw new MalformedWireDocumentError(
     `unknown part key ${JSON.stringify(key)}; want one of ${Object.values(PART_KINDS).join(", ")}`,
   );
+}
+
+/** A tool result field that is absent reads as ""; present, it is a string. */
+function toolResultString(tr: Record<string, unknown>, key: string): string {
+  const value = tr[key];
+  if (value === undefined) return "";
+  if (typeof value !== "string") {
+    throw new MalformedWireDocumentError(
+      `tool_result ${key} is not a string: ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
 }
 
 function fromWireMessage(raw: unknown, rawText: string | undefined): Message {

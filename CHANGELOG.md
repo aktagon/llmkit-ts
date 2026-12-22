@@ -153,12 +153,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before, it was true. Without such a header the rule is unchanged:
   `retryable` is true for status 429 and for 500 and above. No source change
   is needed.
+- **BREAKING — a saved history with a tool result field of the wrong type is
+  refused.** `loadHistory` and `agent.load` throw `MalformedWireDocumentError`
+  when `is_error` of a tool result is present and is not `true` or `false`,
+  or when `content` or `tool_use_id` is present and is not a string. `null`
+  counts as a wrong type. Before, `is_error: "true"`, `1` and `null` were read
+  as `false`, and a `content` of `42` was read as `"42"`. A history without
+  the `is_error` key still loads, and so does every history that
+  `saveHistory` wrote.
 
 ### Removed
 
 - **BREAKING — `authQueryParam` is removed from the provider config.** The
   field was always an empty string: since 4.3.0 no provider takes its API key
   in the URL. Delete any read of it.
+
+### Fixed
+
+- **A model listing stops when the provider repeats a page marker.** When a
+  reply names a page marker that this listing already sent,
+  `models.provider(p).list()` throws `ErrModelsUnavailable`
+  with the marker in the message, and no models. Before, the listing asked
+  for the same pages without end.
 
 ## [4.4.0] — 2026-12-22
 
