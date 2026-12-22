@@ -7,33 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [4.4.0] — 2026-12-22
-
 ### Added
-
-- **Supply the function that sends the requests.** `client.httpClient(fetchFn)`
-  takes a function with the signature of `fetch`. The client sends every
-  provider request with it, and so does every batch, video and transcription
-  handle the client returns. Use it to reach a provider through a proxy, with
-  a custom certificate authority, with mutual TLS, or with your own tracing.
-  The function must return a response whose body is a web stream, as `fetch`
-  does. It receives the client's timeout and the call's `signal` in
-  `init.signal`, so `client.timeout(ms)` still applies. The function applies
-  its own redirect policy. When it throws, the request URL in the error
-  message is replaced with the URL's host name. A client without
-  `httpClient` sends with the global `fetch`, as before. The new exported
-  type is `FetchFunction`, and `Provider` has a new optional `fetch` field: a
-  handle you rebuild from a saved job id uses the global `fetch` unless you
-  set that field.
-
-  ```ts
-  const client = openai(process.env.OPENAI_API_KEY!).httpClient(async (input, init) => {
-    const started = performance.now();
-    const response = await fetch(input, init);
-    console.log(`${init?.method} ${response.status} in ${Math.round(performance.now() - started)} ms`);
-    return response;
-  });
-  ```
 
 - **`ToolResult.isError`.** The property is `true` when the tool failed or
   the model called a tool that is not registered. The agent sets it, and
@@ -45,29 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you built it: the SDK adds no `error: ` prefix and does not compare the
   flag with the text.
 
-- **Cancel any call with an `AbortSignal`.** Every call that sends a request
-  takes `{ signal }` as its last argument: `prompt`, `stream` and `batch` on
-  text, `prompt` and `stream` on an agent, `generate` on image, music and
-  speech, `submit` and `transcribe` on transcription, `submit` on video,
-  `run` on upload, and `list` and `get` on models. When the signal aborts,
-  the request in flight stops and the call rejects with the signal's reason.
-  A stream throws the reason from the loop that reads it. A signal that is
-  already aborted rejects the call before any request is sent. The signal
-  belongs to one call and is not kept on the builder. The new exported type
-  is `CallOptions`.
-
-  ```ts
-  const controller = new AbortController();
-  const reply = client.text.prompt("Which berth is free?", { signal: controller.signal });
-  controller.abort();
-  ```
-
-- **`VideoHandle.wait` takes a signal.** `VideoWaitOptions` has a `signal`
-  field. An abort stops the request in flight or the wait for the next poll.
-- **An array form for the calls that take a list.** `text.batch`,
-  `transcription.submit` and `transcription.transcribe` also accept one array
-  followed by the options: `batch(["a", "b"], { signal })`. The form with
-  separate arguments, `batch("a", "b")`, works as before.
 
 - **`APIError` has five new fields.** `provider` is the provider's name.
   `body` is the reply body as received. `type` and `reason` are the
@@ -193,6 +144,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING — `authQueryParam` is removed from the provider config.** The
   field was always an empty string: since 4.3.0 no provider takes its API key
   in the URL. Delete any read of it.
+
+## [4.4.0] — 2026-12-22
+
+### Added
+
+- **Supply the function that sends the requests.** `client.httpClient(fetchFn)`
+  takes a function with the signature of `fetch`. The client sends every
+  provider request with it, and so does every batch, video and transcription
+  handle the client returns. Use it to reach a provider through a proxy, with
+  a custom certificate authority, with mutual TLS, or with your own tracing.
+  The function must return a response whose body is a web stream, as `fetch`
+  does. It receives the client's timeout and the call's `signal` in
+  `init.signal`, so `client.timeout(ms)` still applies. The function applies
+  its own redirect policy. When it throws, the request URL in the error
+  message is replaced with the URL's host name. A client without
+  `httpClient` sends with the global `fetch`, as before. The new exported
+  type is `FetchFunction`, and `Provider` has a new optional `fetch` field: a
+  handle you rebuild from a saved job id uses the global `fetch` unless you
+  set that field.
+
+  ```ts
+  const client = openai(process.env.OPENAI_API_KEY!).httpClient(async (input, init) => {
+    const started = performance.now();
+    const response = await fetch(input, init);
+    console.log(`${init?.method} ${response.status} in ${Math.round(performance.now() - started)} ms`);
+    return response;
+  });
+  ```
+
+- **Cancel any call with an `AbortSignal`.** Every call that sends a request
+  takes `{ signal }` as its last argument: `prompt`, `stream` and `batch` on
+  text, `prompt` and `stream` on an agent, `generate` on image, music and
+  speech, `submit` and `transcribe` on transcription, `submit` on video,
+  `run` on upload, and `list` and `get` on models. When the signal aborts,
+  the request in flight stops and the call rejects with the signal's reason.
+  A stream throws the reason from the loop that reads it. A signal that is
+  already aborted rejects the call before any request is sent. The signal
+  belongs to one call and is not kept on the builder. The new exported type
+  is `CallOptions`.
+
+  ```ts
+  const controller = new AbortController();
+  const reply = client.text.prompt("Which berth is free?", { signal: controller.signal });
+  controller.abort();
+  ```
+
+- **`VideoHandle.wait` takes a signal.** `VideoWaitOptions` has a `signal`
+  field. An abort stops the request in flight or the wait for the next poll.
+- **An array form for the calls that take a list.** `text.batch`,
+  `transcription.submit` and `transcription.transcribe` also accept one array
+  followed by the options: `batch(["a", "b"], { signal })`. The form with
+  separate arguments, `batch("a", "b")`, works as before.
 
 ### Security
 
