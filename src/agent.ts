@@ -8,9 +8,11 @@
 //   returns the complete turns the call made, tool results included (owner
 //   decision 2, F5): a trailing model turn with a tool call that has no result
 //   is dropped with the results it has (BUG-127).
-// @invariant tool execution failures never propagate out of the loop —
-//   they are surfaced as `"error: ..."` tool-result content so the LLM
-//   can recover (matches Go behaviour at go/agent.go:189).
+// @invariant a tool that throws, or that nobody registered, never ends the
+//   loop: it becomes a tool result with `"error: ..."` content and isError
+//   set, which the model reads (ADR-088 Amendment 1). The one exception is
+//   cancellation: when the call's signal has aborted by the time a tool
+//   returns, the call rejects with the abort reason and records no result.
 // @invariant chat and stream loop over the same private step: one provider
 //   round trip plus that turn's tool runs (ADR-111 AGS-003, STEP-005). Only
 //   the round trip differs.
@@ -310,7 +312,9 @@ export class Agent {
     const calls = responseToolCalls(decoded);
     for (const toolCall of calls) {
       await hooks.toolCall?.(toolCall);
-      const result = await this.runTool(toolCall, model, mw);
+      // One ToolResult per call: the history turn and the streamed event
+      // carry the same value, error flag included (ADR-088 STEP-020).
+      const result = await this.runTool(toolCall, model, mw, options.signal);
       // One tool turn per result (ADR-100 MSG-009).
       turns.push({ role: "tool", parts: [{ toolResult: result }] });
       await hooks.toolResult?.(result);
@@ -325,16 +329,26 @@ export class Agent {
     return { response: attachRaw(result, respText, !!options.raw), usage: decoded.usage };
   }
 
-  // runTool runs one tool call between its tool_call middleware events. A
-  // tool that throws, or a call that names no tool, becomes an "error: ..."
-  // result the model can read.
+  // runTool runs one tool call between its tool_call middleware events and
+  // returns its result (ADR-088 Amendment 1). It is the one place the loop
+  // builds a ToolResult (STEP-020).
+  //
+  // A tool that throws any value and a tool nobody registered both give an
+  // error result the model reads: the text starts with "error: " and isError
+  // is set. Both fire the pre and the post event, and the post event carries
+  // the error (STEP-018).
+  //
+  // runTool throws, and returns no result, in two cases: a middleware veto,
+  // and a signal that has aborted by the time the tool returns. A tool
+  // receives no signal, so the loop checks after the tool ran; cancellation is
+  // never sent to the model as a result (STEP-017).
   private async runTool(
     call: ToolCall,
     model: string,
     mw: MiddlewareFn[] | undefined,
+    signal: AbortSignal | undefined,
   ): Promise<ToolResult> {
     const callArgs = toolRunArgs(call);
-    const tool = this.tools.find((t) => t.name === call.name);
     const toolEvent: Event = {
       op: "tool_call",
       phase: "pre",
@@ -347,25 +361,37 @@ export class Agent {
     if (toolVeto) throw toolVeto;
     const toolStart = performance.now();
 
-    let content: string;
+    let content = "";
     let runErr: Error | undefined;
+    const tool = this.tools.find((t) => t.name === call.name);
     if (!tool) {
-      content = `error: unknown tool "${call.name}"`;
+      // The name is written as the model sent it, the same bytes in every SDK.
+      runErr = new Error(`unknown tool "${call.name}"`);
     } else {
       try {
         content = await tool.run(callArgs);
       } catch (err) {
-        runErr = err instanceof Error ? err : new Error(String(err));
-        content = `error: ${runErr.message}`;
+        runErr = toError(err);
+      }
+      if (signal?.aborted) {
+        firePost(mw, {
+          ...toolEvent,
+          err: toError(signal.reason),
+          duration: performance.now() - toolStart,
+        });
+        throw signal.reason;
       }
     }
+    if (runErr) content = `error: ${runErr.message}`;
     firePost(mw, {
       ...toolEvent,
       result: content,
       err: runErr,
       duration: performance.now() - toolStart,
     });
-    return { toolUseId: call.id, content };
+    // isError is set only on a failed result, so a successful one is the
+    // object it was before the flag existed.
+    return runErr ? { toolUseId: call.id, content, isError: true } : { toolUseId: call.id, content };
   }
 }
 
@@ -383,6 +409,11 @@ async function sendOneShot(
     throw apiErrorFromReply(cfg, resp.status, resp.headers, resp.text);
   }
   return { decoded: decodeResponse(provider.name, cfg.chatWireShape, resp.text), text: resp.text };
+}
+
+// toError is a thrown value as an Error: the value itself when it is one.
+function toError(thrown: unknown): Error {
+  return thrown instanceof Error ? thrown : new Error(String(thrown));
 }
 
 // textParts is one text part, or none for empty text: a turn with no parts

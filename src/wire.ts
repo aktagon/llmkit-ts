@@ -5,7 +5,7 @@
 // produces valid JSON but lacks the `_v` envelope and loadHistory
 // rejects it with MissingWireVersionError (STAB-011).
 
-import type { MediaRef, Message, Part, ToolCall } from "./structs.ts";
+import type { MediaRef, Message, Part, ToolCall, ToolResult } from "./structs.ts";
 import { base64ToBytes, bytesToBase64 } from "./image.ts";
 import { compactJson, JsonText, writeJson } from "./json_text.ts";
 import { checkProviderTurn, extractRawJsonElements, extractRawJsonPath } from "./provider_turn.ts";
@@ -199,7 +199,12 @@ function toWirePart(p: Part, field: string): Record<string, unknown> {
   }
   if (hasPart(p, "toolResult")) {
     const tr = p.toolResult;
-    return { tool_result: { tool_use_id: tr.toolUseId, content: tr.content } };
+    // is_error is written only when true, and a document without the key
+    // loads without the flag, so a history saved before the flag existed
+    // still loads (ADR-088 STEP-021).
+    const result: Record<string, unknown> = { tool_use_id: tr.toolUseId, content: tr.content };
+    if (tr.isError) result.is_error = true;
+    return { tool_result: result };
   }
   if (hasPart(p, "lyrics")) return { lyrics: p.lyrics };
   if (hasPart(p, "audioUrl")) return { audio_url: p.audioUrl };
@@ -268,12 +273,12 @@ function fromWirePart(raw: unknown, rawText: string | undefined): Part {
     }
     case "tool_result": {
       const tr = objectOf(value, "tool_result");
-      return {
-        toolResult: {
-          toolUseId: String(tr.tool_use_id ?? ""),
-          content: String(tr.content ?? ""),
-        },
+      const toolResult: ToolResult = {
+        toolUseId: String(tr.tool_use_id ?? ""),
+        content: String(tr.content ?? ""),
       };
+      if (tr.is_error === true) toolResult.isError = true;
+      return { toolResult };
     }
   }
   throw new MalformedWireDocumentError(

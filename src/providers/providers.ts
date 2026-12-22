@@ -310,6 +310,7 @@ export interface ProviderSpec {
   toolParamsWireField: string;
   toolArgsFormat: string;
   toolIdSource: string;
+  toolResultErrorEncoding: string;
 }
 
 export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
@@ -370,6 +371,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   anthropic: {
     name: "anthropic",
@@ -424,6 +426,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "map",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "is_error_flag",
   },
   assemblyai: {
     name: "assemblyai",
@@ -475,6 +478,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   azure: {
     name: "azure",
@@ -531,6 +535,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   bedrock: {
     name: "bedrock",
@@ -585,6 +590,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "map",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "status_field",
   },
   cerebras: {
     name: "cerebras",
@@ -641,6 +647,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   cohere: {
     name: "cohere",
@@ -697,6 +704,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   deepseek: {
     name: "deepseek",
@@ -753,6 +761,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   doubao: {
     name: "doubao",
@@ -809,6 +818,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   ernie: {
     name: "ernie",
@@ -865,6 +875,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   fireworks: {
     name: "fireworks",
@@ -921,6 +932,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   google: {
     name: "google",
@@ -975,6 +987,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parametersJsonSchema",
     toolArgsFormat: "map",
     toolIdSource: "function_name",
+    toolResultErrorEncoding: "error_response_key",
   },
   grok: {
     name: "grok",
@@ -1031,6 +1044,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   groq: {
     name: "groq",
@@ -1087,6 +1101,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   inworld: {
     name: "inworld",
@@ -1138,6 +1153,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   jan: {
     name: "jan",
@@ -1194,6 +1210,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   llamacpp: {
     name: "llamacpp",
@@ -1250,6 +1267,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   lmstudio: {
     name: "lmstudio",
@@ -1306,6 +1324,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   minimax: {
     name: "minimax",
@@ -1362,6 +1381,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   mistral: {
     name: "mistral",
@@ -1418,6 +1438,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   moonshot: {
     name: "moonshot",
@@ -1474,6 +1495,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   ollama: {
     name: "ollama",
@@ -1530,6 +1552,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   openai: {
     name: "openai",
@@ -1588,6 +1611,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   openrouter: {
     name: "openrouter",
@@ -1645,6 +1669,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   perplexity: {
     name: "perplexity",
@@ -1700,6 +1725,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   pixverse: {
     name: "pixverse",
@@ -1751,6 +1777,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   qwen: {
     name: "qwen",
@@ -1807,6 +1834,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   recraft: {
     name: "recraft",
@@ -1858,6 +1886,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   sambanova: {
     name: "sambanova",
@@ -1914,6 +1943,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   together: {
     name: "together",
@@ -1970,6 +2000,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   vertex: {
     name: "vertex",
@@ -2021,6 +2052,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   vidu: {
     name: "vidu",
@@ -2072,6 +2104,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   vllm: {
     name: "vllm",
@@ -2128,6 +2161,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   workersai: {
     name: "workersai",
@@ -2184,6 +2218,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   yi: {
     name: "yi",
@@ -2239,6 +2274,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "",
     toolIdSource: "",
+    toolResultErrorEncoding: "",
   },
   zhipu: {
     name: "zhipu",
@@ -2295,6 +2331,7 @@ export const PROVIDERS: Record<ProviderName, ProviderSpec> = Object.assign(
     toolParamsWireField: "parameters",
     toolArgsFormat: "json_string",
     toolIdSource: "id_field",
+    toolResultErrorEncoding: "",
   },
   } satisfies Record<ProviderName, ProviderSpec>,
 );
