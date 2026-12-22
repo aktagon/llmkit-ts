@@ -188,6 +188,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `retryable` is true for status 429 and for 500 and above. No source change
   is needed.
 
+### Removed
+
+- **BREAKING — `authQueryParam` is removed from the provider config.** The
+  field was always an empty string: since 4.3.0 no provider takes its API key
+  in the URL. Delete any read of it.
+
 ### Security
 
 - **The video download sends the API key only to the provider it polled.** `VideoHandle.wait` downloads the finished video from the
