@@ -190,6 +190,7 @@ export class VideoHandle {
           finalResult = await downloadVideoBytes(
             this.provider,
             cfg,
+            pollUrl,
             finalResult,
             signal,
           );
@@ -1256,22 +1257,57 @@ function pathEscapeSegment(s: string): string {
   return encodeURIComponent(s).replace(/%3A/gi, ":");
 }
 
+/**
+ * sameOriginHeaders returns `headers` when `targetUrl` has the same origin
+ * (scheme, host and port) as `calledUrl`, the URL the SDK just requested, and
+ * no headers otherwise. `headers` carries the API key, and `targetUrl` comes
+ * from a provider reply, so a reply that names another host must not receive
+ * the key (BUG-128). A `targetUrl` that is not an absolute http or https URL
+ * gets no headers. URL.origin lowercases the host and drops a default port.
+ * Exported for the unit test only; the tag keeps it out of the published
+ * type declarations.
+ * @internal
+ */
+export function sameOriginHeaders(
+  calledUrl: string,
+  targetUrl: string,
+  headers: Record<string, string>,
+): Record<string, string> {
+  let called: URL;
+  let target: URL;
+  try {
+    called = new URL(calledUrl);
+    target = new URL(targetUrl);
+  } catch {
+    return {};
+  }
+  if (target.protocol !== "http:" && target.protocol !== "https:") return {};
+  return target.origin === called.origin ? headers : {};
+}
+
 // downloadVideoBytes fetches the finished video for download-delivery providers
 // (vgCfg.outputDelivery === DeliveryDownload, e.g. OpenRouter). The poll result placed
-// the temporary fetch URI in VideoData.url; this GETs each one (carrying the
-// provider's auth headers) and moves the payload into
-// VideoData.bytes, clearing url so the source-XOR contract holds (VID-004):
-// download delivery returns bytes, never a url.
+// the temporary fetch URI in VideoData.url; this GETs each one and moves the
+// payload into VideoData.bytes, clearing url so the source-XOR contract holds
+// (VID-004): download delivery returns bytes, never a url. The provider's auth
+// headers go only to a URL on the origin of pollUrl, the request the SDK just
+// made (sameOriginHeaders, BUG-128).
 async function downloadVideoBytes(
   provider: Provider,
   cfg: ProviderSpec,
+  pollUrl: string,
   resp: VideoResponse,
   signal?: AbortSignal,
 ): Promise<VideoResponse> {
   const headers = buildAuthHeaders(provider, cfg);
   for (const video of resp.videos) {
     if (!video.url) continue;
-    video.bytes = await fetchBytes(video.url, headers, provider, signal);
+    video.bytes = await fetchBytes(
+      video.url,
+      sameOriginHeaders(pollUrl, video.url, headers),
+      provider,
+      signal,
+    );
     video.url = "";
   }
   return resp;

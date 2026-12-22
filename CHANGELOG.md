@@ -57,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   followed by the options: `batch(["a", "b"], { signal })`. The form with
   separate arguments, `batch("a", "b")`, works as before.
 
+### Security
+
+- **The video download sends the API key only to the provider it polled.** `VideoHandle.wait` downloads the finished video from the
+  address the provider's reply names. It sent the API key and your custom
+  headers to that address, whatever its host. Now it sends them only when the
+  address has the same scheme, host and port as the request it just made. A
+  download from any other address is sent with no headers. This affects
+  OpenRouter video, the one provider that uses this download. No API changed.
+
 ## [4.3.0] — 2026-12-21
 
 ### Added
