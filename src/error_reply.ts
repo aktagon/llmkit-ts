@@ -90,7 +90,7 @@ export function parseRetryAfterMs(headers: Headers): number | undefined {
   if (DECIMAL.test(value)) return Math.round(Number(value) * 1000);
   const at = parseHttpDate(value);
   if (at === undefined) return undefined;
-  const wait = at - currentTimeMs();
+  const wait = Math.round(at - currentTimeMs());
   return wait < 0 ? undefined : wait;
 }
 
