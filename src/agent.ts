@@ -16,7 +16,8 @@
 //   the round trip differs.
 
 import { PROVIDERS, type ProviderSpec } from "./providers/providers.ts";
-import { APIError, ValidationError } from "./errors.ts";
+import { ValidationError } from "./errors.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { accumulateUsage, attachRaw, decodeResponse } from "./response.ts";
 import { partsToolCalls, responseToolCalls } from "./response_parts.ts";
 import { wireShapeTurnRebuild } from "./providers/stream.ts";
@@ -379,7 +380,7 @@ async function sendOneShot(
 ): Promise<{ decoded: PromptResponse; text: string }> {
   const resp = await executeRequest(provider, cfg, model, body, options, headers);
   if (!resp.ok) {
-    throw new APIError(resp.status, resp.text, resp.status === 429 || resp.status >= 500);
+    throw apiErrorFromReply(cfg, resp.status, resp.headers, resp.text);
   }
   return { decoded: decodeResponse(provider.name, cfg.chatWireShape, resp.text), text: resp.text };
 }

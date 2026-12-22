@@ -31,6 +31,7 @@ import { TurnRebuilder } from "./turn_rebuild.ts";
 import { buildAuthHeaders, buildUrl, requestPath, type SendOptions } from "./request.ts";
 import { decodeResponse, setFinishReason } from "./response.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { writeJson } from "./json_text.ts";
 import type { Provider, Response as PromptResponse } from "./types.ts";
 
@@ -48,6 +49,7 @@ interface StreamLocators {
 /** What the reader needs to know about one stream: its facts, its locators,
  * and the turn-rebuild table of its wire shape, if it has one. */
 export interface StreamSpec {
+  provider: ProviderName;
   stream: StreamDef;
   locators: StreamLocators;
   chatWireShape: string;
@@ -99,7 +101,7 @@ export function streamSpec(provider: ProviderName, cfg: ProviderSpec): StreamSpe
         id: cfg.streamResponseIdPath,
         model: cfg.streamResponseModelPath,
       };
-  const spec: StreamSpec = { stream, locators, chatWireShape: cfg.chatWireShape };
+  const spec: StreamSpec = { provider, stream, locators, chatWireShape: cfg.chatWireShape };
   const rebuild = wireShapeTurnRebuild(cfg.chatWireShape);
   if (rebuild) spec.rebuild = rebuild;
   return spec;
@@ -142,10 +144,10 @@ export async function openStream(
 
   if (!httpResp.ok) {
     const errText = await httpResp.text();
-    throw new APIError(httpResp.status, errText, httpResp.status === 429 || httpResp.status >= 500);
+    throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, errText);
   }
   if (!httpResp.body) {
-    throw new APIError(0, "stream response had no body", false);
+    throw new APIError({ provider: cfg.name, statusCode: 0, message: "stream response had no body" });
   }
   return httpResp.body;
 }
@@ -211,6 +213,7 @@ function readLocator([event, path]: [string, string], parsed: unknown, currentEv
 // (TRB-007). The status is 200: the HTTP reply succeeded and the failure
 // arrived in it. Retryable only for a code the stream lists.
 function streamErrorEvent(
+  provider: string,
   cfg: StreamDef,
   parsed: unknown,
   currentEvent: string,
@@ -221,7 +224,14 @@ function streamErrorEvent(
   const found = extractPath(parsed, ev.messagePath);
   if (ev.event === "" && !found) return undefined;
   const code = extractPath(parsed, ev.codePath);
-  return new APIError(200, found || data, code !== "" && cfg.retryableErrorCodes.includes(code));
+  return new APIError({
+    provider,
+    statusCode: 200,
+    message: found || data,
+    retryable: code !== "" && cfg.retryableErrorCodes.includes(code),
+    // The stream's own error code, as Go and Rust report it (ADR-113).
+    type: code || undefined,
+  });
 }
 
 /**
@@ -318,7 +328,7 @@ export async function readStream(
 
     // An error event ends the stream with an API error and no Response
     // (TODO.md owner answers 1, 2 and 4; TRB-007).
-    const apiErr = streamErrorEvent(cfg, parsed, currentEvent, data);
+    const apiErr = streamErrorEvent(spec.provider, cfg, parsed, currentEvent, data);
     if (apiErr) throw apiErr;
 
     if (rebuilder) {

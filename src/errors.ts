@@ -1,20 +1,69 @@
 import type { VideoResponse } from "./structs.ts";
 
-export class APIError extends Error {
+/** The fields an `APIError` is built from. */
+export interface APIErrorInit {
+  /** The provider's name, for example "anthropic". */
+  provider: string;
+  /** The HTTP status; 0 when no HTTP reply is behind the error. */
+  statusCode: number;
+  /** The provider's message text; the raw body when no message can be read. */
+  message: string;
+  /** Defaults to false. */
+  retryable?: boolean;
+  /** The reply body as received. Defaults to "". */
+  body?: string;
+  /** The provider's error type, when the reply carried one. */
+  type?: string;
+  /** The provider's error reason, when the reply carried one. */
+  reason?: string;
+  /** The wait the reply named before a retry, in milliseconds. */
+  retryAfterMs?: number;
   /**
-   * @param hint names the stated catalogue facts a rejected request for a
-   * listed model contradicts, for example "catalogue: heygen/heygen-video-1
-   * lists no last frame". Set only on a 400 or 422 reply. When set, `message` is
-   * the provider's text, then "; " and the hint.
+   * Names the stated catalogue facts a rejected request for a listed model
+   * contradicts, for example "catalogue: heygen/heygen-video-1 lists no last
+   * frame". Set only on a 400 or 422 reply.
    */
-  constructor(
-    public readonly statusCode: number,
-    message: string,
-    public readonly retryable: boolean = false,
-    public readonly hint?: string,
-  ) {
-    super(hint ? `${message}; ${hint}` : message);
+  hint?: string;
+}
+
+/**
+ * APIError reports a provider's error. Go, TypeScript and Rust carry the
+ * same fields.
+ *
+ *   try { await client.text.prompt("hi") } catch (err) {
+ *     if (err instanceof APIError && err.retryable) {
+ *       const waitMs = err.retryAfterMs ?? 2000;
+ *     }
+ *   }
+ *
+ * `message` is the provider's message text, then "; " and the hint when a
+ * hint is set. `body` is the reply body as received and "" when there was
+ * none. It is not enumerable, so `console.log` and `JSON.stringify` do not
+ * print it: a reply body can repeat parts of the request. `retryAfterMs` is
+ * absent when the reply named no wait, and 0 when the reply said to retry
+ * now.
+ */
+export class APIError extends Error {
+  readonly provider: string;
+  readonly statusCode: number;
+  readonly retryable: boolean;
+  declare readonly body: string;
+  declare readonly type?: string;
+  declare readonly reason?: string;
+  declare readonly retryAfterMs?: number;
+  declare readonly hint?: string;
+
+  constructor(init: APIErrorInit) {
+    super(init.hint ? `${init.message}; ${init.hint}` : init.message);
     this.name = "APIError";
+    this.provider = init.provider;
+    this.statusCode = init.statusCode;
+    this.retryable = init.retryable ?? false;
+    Object.defineProperty(this, "body", { value: init.body ?? "", enumerable: false });
+    if (init.type !== undefined) this.type = init.type;
+    if (init.reason !== undefined) this.reason = init.reason;
+    if (init.retryAfterMs !== undefined) this.retryAfterMs = init.retryAfterMs;
+    if (init.hint !== undefined) this.hint = init.hint;
   }
 }
 

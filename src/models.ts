@@ -36,6 +36,7 @@ import {
 import { videoGenConfig, type VideoModelDef } from "./providers/video_gen.ts";
 import { firePre, firePost } from "./middleware.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { ValidationError } from "./errors.ts";
 import {
   parseAnthropicModelsResponse,
@@ -289,7 +290,7 @@ export async function catalogueRunGet(
     );
     const text = await httpResp.text();
     if (!httpResp.ok) {
-      throw mapCatalogueHttpErr(httpResp.status, text);
+      throw mapCatalogueHttpErr(pcfg, httpResp.status, httpResp.headers, text);
     }
     record = parseSingleRecord(cfg.parserKind, text);
   } catch (err) {
@@ -319,7 +320,7 @@ async function fetchCataloguePage(
   const httpResp = await sendHTTP(reqUrl, { method: "GET", headers, signal }, via.timeoutMs, via.fetch);
   const text = await httpResp.text();
   if (!httpResp.ok) {
-    throw mapCatalogueHttpErr(httpResp.status, text);
+    throw mapCatalogueHttpErr(pcfg, httpResp.status, httpResp.headers, text);
   }
   return dispatchParser(parserKind, text);
 }
@@ -413,15 +414,17 @@ export function buildCatalogueHeaders(
   return buildAuthHeaders(provider, pcfg);
 }
 
-function mapCatalogueHttpErr(status: number, body: string): Error {
-  if (status === 403 && scopeBodyPattern.test(body)) {
-    return new ErrModelsScope(
-      `llmkit: api key lacks scope for models endpoint (status ${status})`,
-    );
-  }
-  return new ErrModelsUnavailable(
-    `llmkit: provider models endpoint unavailable (status ${status})`,
-  );
+// mapCatalogueHttpErr maps a reply with an error status to the catalogue's
+// error classes. The error's `cause` is the APIError for the reply, built by
+// the function every other call type uses (ADR-113 decision 4).
+function mapCatalogueHttpErr(pcfg: ProviderSpec, status: number, headers: Headers, body: string): Error {
+  const cause = apiErrorFromReply(pcfg, status, headers, body);
+  const err =
+    status === 403 && scopeBodyPattern.test(body)
+      ? new ErrModelsScope(`llmkit: api key lacks scope for models endpoint (status ${status})`)
+      : new ErrModelsUnavailable(`llmkit: provider models endpoint unavailable (status ${status})`);
+  err.cause = cause;
+  return err;
 }
 
 function enrich(

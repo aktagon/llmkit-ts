@@ -16,7 +16,8 @@
 
 import { PROVIDERS } from "../providers/providers.ts";
 import type { ProviderName } from "../providers/providers.ts";
-import { APIError, ValidationError } from "../errors.ts";
+import { ValidationError } from "../errors.ts";
+import { apiErrorFromReply } from "../error_reply.ts";
 import { applyCaching, checkCacheTTL } from "../caching.ts";
 import { decodeResponseRaw } from "../response.ts";
 import {
@@ -196,11 +197,7 @@ export async function textPrompt(
       headers,
     );
     if (!resp.ok) {
-      throw new APIError(
-        resp.status,
-        resp.text,
-        resp.status === 429 || resp.status >= 500,
-      );
+      throw apiErrorFromReply(effCfg, resp.status, resp.headers, resp.text);
     }
 
     // ADR-076 SYM-004: the public decodeResponse IS this send path's reader.

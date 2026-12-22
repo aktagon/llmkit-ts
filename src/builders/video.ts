@@ -26,6 +26,7 @@ import { checkPartKinds, hasPart } from "../part_kinds.ts";
 import type { CarriedInput, RequestVariant } from "../providers/image_gen.ts";
 import { selectRequestVariant } from "../request_variant.ts";
 import { sendHTTP, baseUrlOverride } from "../http.ts";
+import { apiErrorFromReply } from "../error_reply.ts";
 import { sleep } from "../job.ts";
 import { buildAuthHeaders } from "../request.ts";
 import { optIntPath } from "../paths.ts";
@@ -162,11 +163,7 @@ export class VideoHandle {
     const deadline = performance.now() + timeout;
     while (true) {
       if (performance.now() > deadline) {
-        throw new APIError(
-          0,
-          `video poll: timed out waiting for ${this.id}`,
-          false,
-        );
+        throw new APIError({ provider: this.provider.name, statusCode: 0, message: `video poll: timed out waiting for ${this.id}` });
       }
       const respText = sigV4
         ? await sigV4Get(pollUrl, this.provider, cfg, signal)
@@ -246,7 +243,7 @@ export async function videoSubmit(
       cfg.authScheme === "SigV4"
         ? await sigV4PostJson(wire.url, wire.body, provider, cfg, call?.signal)
         : await postJson(wire.url, wire.body, wire.headers, provider, call?.signal);
-    const requestId = readVideoHandle(respText, vgCfg);
+    const requestId = readVideoHandle(cfg.name, respText, vgCfg);
     firePost(b._middleware as MiddlewareFn[], {
       ...baseEvent,
       duration: performance.now() - start,
@@ -598,11 +595,7 @@ function buildVideoWire(
     }
   } else {
     const _exhaustive: never = vgCfg.wireShape;
-    throw new APIError(
-      0,
-      `video submit: unsupported wire shape ${String(_exhaustive)}`,
-      false,
-    );
+    throw new APIError({ provider: cfg.name, statusCode: 0, message: `video submit: unsupported wire shape ${String(_exhaustive)}` });
   }
   // {model} in the submit endpoint is substituted with the per-call model
   // (Veo's :predictLongRunning path); a no-op for providers that carry the
@@ -613,15 +606,11 @@ function buildVideoWire(
 
 // readVideoHandle reads the provider-assigned poll handle id from the submit
 // reply, at the config-declared dotted path (vgCfg.submitHandleField).
-function readVideoHandle(respText: string, vgCfg: VideoGenDef): string {
+function readVideoHandle(provider: string, respText: string, vgCfg: VideoGenDef): string {
   const raw = JSON.parse(respText) as Record<string, unknown>;
   const id = lookupHandleField(raw, vgCfg.submitHandleField);
   if (!id) {
-    throw new APIError(
-      0,
-      `video submit: empty handle field ${vgCfg.submitHandleField}`,
-      false,
-    );
+    throw new APIError({ provider, statusCode: 0, message: `video submit: empty handle field ${vgCfg.submitHandleField}` });
   }
   return id;
 }
@@ -704,7 +693,7 @@ function parseVideoPoll(
   cfg: ProviderSpec,
   raw: unknown,
 ): VideoResponse | null {
-  const resp = parseVideoPollShape(vgCfg, raw);
+  const resp = parseVideoPollShape(cfg.name, vgCfg, raw);
   if (resp) {
     resp.usage = {
       input: optIntPath(raw, vgCfg.usageInputPath),
@@ -719,6 +708,7 @@ function parseVideoPoll(
 // parseVideoPollShape is parseVideoPoll's per-wire-shape status and result
 // transform over the decoded poll body.
 function parseVideoPollShape(
+  provider: string,
   vgCfg: VideoGenDef,
   raw: unknown,
 ): VideoResponse | null {
@@ -733,13 +723,13 @@ function parseVideoPollShape(
       const status = typeof root.status === "string" ? root.status : "";
       switch (status) {
         case "completed":
-          return videoResultFromGeminiOmni(vgCfg, raw);
+          return videoResultFromGeminiOmni(provider, vgCfg, raw);
         case "in_progress":
           return null;
         default: {
           const m = root.error?.message;
           const msg = typeof m === "string" && m ? m : status;
-          throw new APIError(0, `video generation ${status}: ${msg}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation ${status}: ${msg}` });
         }
       }
     }
@@ -751,7 +741,7 @@ function parseVideoPollShape(
           return videoResultFromTogether(vgCfg, raw);
         case "failed":
         case "cancelled":
-          throw new APIError(0, `video generation ${status}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation ${status}` });
         default:
           return null; // queued, in_progress (or any non-terminal status)
       }
@@ -765,7 +755,7 @@ function parseVideoPollShape(
           // empty success (mirrors the Vertex Veo done-without-bytes guard).
           const result = videoResultFromOpenRouter(vgCfg, raw);
           if (result.videos.length === 0 || !result.videos[0]!.url) {
-            throw new APIError(0, "video generation: completed but carried no unsigned_urls", false);
+            throw new APIError({ provider, statusCode: 0, message: "video generation: completed but carried no unsigned_urls" });
           }
           return result;
         }
@@ -774,7 +764,7 @@ function parseVideoPollShape(
         case "expired": {
           const msg =
             typeof root.error === "string" && root.error ? root.error : status;
-          throw new APIError(0, `video generation ${status}: ${msg}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation ${status}: ${msg}` });
         }
         default:
           return null; // pending, in_progress (or any non-terminal status)
@@ -792,7 +782,7 @@ function parseVideoPollShape(
           return videoResultFromQwen(vgCfg, raw);
         case "FAILED":
         case "CANCELED":
-          throw new APIError(0, `video generation ${status}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation ${status}` });
         default:
           return null; // PENDING, RUNNING, UNKNOWN (or any non-terminal status)
       }
@@ -807,7 +797,7 @@ function parseVideoPollShape(
         case "Success":
           return buildVideoResponse([]);
         case "Fail":
-          throw new APIError(0, "video generation failed", false);
+          throw new APIError({ provider, statusCode: 0, message: "video generation failed" });
         default:
           return null; // Queueing, Preparing, Processing
       }
@@ -820,7 +810,7 @@ function parseVideoPollShape(
         case "SUCCESS":
           return videoResultFromZhipu(vgCfg, raw);
         case "FAIL":
-          throw new APIError(0, "video generation failed", false);
+          throw new APIError({ provider, statusCode: 0, message: "video generation failed" });
         default:
           return null; // PROCESSING (or any non-terminal status)
       }
@@ -845,7 +835,7 @@ function parseVideoPollShape(
           } else if (typeof root.message === "string" && root.message) {
             msg = root.message;
           }
-          throw new APIError(0, `video generation failed: ${msg}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation failed: ${msg}` });
         }
         default:
           return null; // created, queueing, processing (or any non-terminal state)
@@ -865,11 +855,7 @@ function parseVideoPollShape(
           return videoResultFromPixVerse(vgCfg, raw);
         case 7:
         case 8:
-          throw new APIError(
-            0,
-            `video generation failed (status ${status})`,
-            false,
-          );
+          throw new APIError({ provider, statusCode: 0, message: `video generation failed (status ${status})` });
         default:
           return null; // 5 (generating) or any non-terminal status
       }
@@ -891,16 +877,12 @@ function parseVideoPollShape(
           typeof root.error.message === "string" && root.error.message
             ? root.error.message
             : "operation failed";
-        throw new APIError(0, `video generation failed: ${msg}`, false);
+        throw new APIError({ provider, statusCode: 0, message: `video generation failed: ${msg}` });
       }
       // A done op carrying no decodable bytes must surface as an error, not a silent zero-byte success.
       const result = videoResultFromVertexVeo(vgCfg, raw);
       if (result.videos.length === 0 || !result.videos[0]!.bytes?.length) {
-        throw new APIError(
-          0,
-          "video generation: operation done but carried no video bytes",
-          false,
-        );
+        throw new APIError({ provider, statusCode: 0, message: "video generation: operation done but carried no video bytes" });
       }
       return result;
     }
@@ -919,11 +901,7 @@ function parseVideoPollShape(
           // whose url is empty and never find the mp4.
           const result = videoResultFromBedrock(vgCfg, raw);
           if (result.videos.length === 0 || !result.videos[0]!.url) {
-            throw new APIError(
-              0,
-              "video generation: completed but carried no output s3 uri",
-              false,
-            );
+            throw new APIError({ provider, statusCode: 0, message: "video generation: completed but carried no output s3 uri" });
           }
           return result;
         }
@@ -932,7 +910,7 @@ function parseVideoPollShape(
             typeof root.failureMessage === "string" && root.failureMessage
               ? root.failureMessage
               : "operation failed";
-          throw new APIError(0, `video generation failed: ${msg}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation failed: ${msg}` });
         }
         default:
           return null; // InProgress (or any non-terminal status)
@@ -951,7 +929,7 @@ function parseVideoPollShape(
           if (errObj && typeof errObj.message === "string" && errObj.message) {
             msg = errObj.message;
           }
-          throw new APIError(0, `video generation ${status}: ${msg}`, false);
+          throw new APIError({ provider, statusCode: 0, message: `video generation ${status}: ${msg}` });
         }
         default:
           return null; // pending (or any non-terminal status)
@@ -959,11 +937,7 @@ function parseVideoPollShape(
     }
     default: {
       const _exhaustive: never = vgCfg.wireShape;
-      throw new APIError(
-        0,
-        `video poll: unsupported wire shape ${String(_exhaustive)}`,
-        false,
-      );
+      throw new APIError({ provider, statusCode: 0, message: `video poll: unsupported wire shape ${String(_exhaustive)}` });
     }
   }
 }
@@ -1110,17 +1084,13 @@ async function resolveVideoFile(
   vgCfg: VideoGenDef,
   pollRaw: unknown,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<VideoResponse> {
   const root = pollRaw as { file_id?: unknown };
   const fileId = videoFileId(root.file_id);
   if (!fileId) {
-    throw new APIError(
-      0,
-      "video file hop: terminal poll carried no file_id",
-      false,
-    );
+    throw new APIError({ provider: via.name, statusCode: 0, message: "video file hop: terminal poll carried no file_id" });
   }
   const fileUrl = base + vgCfg.fileEndpoint.replace("{file_id}", fileId);
   const fileText = await fetchText(fileUrl, headers, via, signal);
@@ -1197,27 +1167,20 @@ function videoResultFromVertexVeo(
 // Vertex Veo: bytes is filled and url stays empty. A completed reply with no
 // video item is an error.
 function videoResultFromGeminiOmni(
+  provider: string,
   vgCfg: VideoGenDef,
   raw: unknown,
 ): VideoResponse {
   const item = lastInteractionOutputItem(raw as { steps?: unknown }, "video");
   const b64 = typeof item?.data === "string" ? item.data : "";
   if (!b64) {
-    throw new APIError(
-      0,
-      "video generation: completed but carried no video item in steps[model_output].content",
-      false,
-    );
+    throw new APIError({ provider, statusCode: 0, message: "video generation: completed but carried no video item in steps[model_output].content" });
   }
   let bytes: Uint8Array;
   try {
     bytes = base64ToBytes(b64);
   } catch (err) {
-    throw new APIError(
-      0,
-      `decode gemini omni video bytes: ${err instanceof Error ? err.message : String(err)}`,
-      false,
-    );
+    throw new APIError({ provider, statusCode: 0, message: `decode gemini omni video bytes: ${err instanceof Error ? err.message : String(err)}` });
   }
   const mime =
     typeof item?.mime_type === "string" && item.mime_type
@@ -1604,7 +1567,7 @@ async function postJson(
   url: string,
   jsonBody: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1620,11 +1583,7 @@ async function postJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }
@@ -1636,7 +1595,7 @@ async function postJsonText(
   url: string,
   jsonBody: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1652,11 +1611,7 @@ async function postJsonText(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }
@@ -1664,17 +1619,13 @@ async function postJsonText(
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }
@@ -1685,17 +1636,13 @@ async function fetchText(
 async function deleteText(
   url: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { method: "DELETE", headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }
@@ -1703,17 +1650,13 @@ async function deleteText(
 async function fetchBytes(
   url: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   if (!resp.ok) {
     const text = await resp.text();
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return new Uint8Array(await resp.arrayBuffer());
 }
@@ -1754,11 +1697,7 @@ async function sigV4PostJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(cfg, resp.status, resp.headers, text);
   }
   return text;
 }
@@ -1787,11 +1726,7 @@ async function sigV4Get(
   const resp = await sendHTTP(url, { method: "GET", headers, signal }, provider.timeoutMs, provider.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(cfg, resp.status, resp.headers, text);
   }
   return text;
 }

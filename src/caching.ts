@@ -18,6 +18,7 @@ import { firePost, firePre } from "./middleware.ts";
 import type { Event } from "./providers/middleware.ts";
 import type { Provider } from "./types.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 
 // applyCaching applies the provider's caching mode to an encoded body. model is
 // the request's resolved model: a resource cache is created for it.
@@ -147,16 +148,12 @@ async function applyResource(
     }, provider.timeoutMs, provider.fetch);
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        respText,
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
     }
     const raw = JSON.parse(respText) as unknown;
     const resourceId = extractPath(raw, lc.responseIdPath);
     if (!resourceId) {
-      throw new APIError(0, "cache create: empty resource ID", false);
+      throw new APIError({ provider: cfg.name, statusCode: 0, message: "cache create: empty resource ID" });
     }
 
     body[lc.referenceField] = resourceId;

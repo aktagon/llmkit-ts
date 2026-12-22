@@ -22,6 +22,7 @@ import { writeJson } from "../json_text.ts";
 import { APIError, ValidationError } from "../errors.ts";
 import { checkPartKinds, hasPart } from "../part_kinds.ts";
 import { sendHTTP, baseUrlOverride } from "../http.ts";
+import { apiErrorFromReply } from "../error_reply.ts";
 import { encodeMultipart } from "../multipart.ts";
 import {
   classifyByConfig,
@@ -92,7 +93,7 @@ export class TranscriptionHandle {
     options: TranscriptionWaitOptions = {},
   ): Promise<TranscriptionResponse> {
     const adapter = newTranscriptionAdapter(this, options);
-    return pollJob<TranscriptionResponse>(adapter, options.signal);
+    return pollJob<TranscriptionResponse>(this.provider.name, adapter, options.signal);
   }
 
   /**
@@ -121,7 +122,7 @@ class TranscriptionJobAdapter implements JobAdapter<TranscriptionResponse> {
     private readonly headers: Record<string, string>,
     private readonly pollUrl: string,
     private readonly tcCfg: TranscriptionDef,
-    private readonly via: Pick<Provider, "timeoutMs" | "fetch">,
+    private readonly via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   ) {}
 
   config(): LifecycleConfig {
@@ -138,7 +139,7 @@ class TranscriptionJobAdapter implements JobAdapter<TranscriptionResponse> {
   }
 
   async result(body: PollBody): Promise<TranscriptionResponse> {
-    return transcriptionResult(this.tcCfg, body.raw);
+    return transcriptionResult(this.via.name, this.tcCfg, body.raw);
   }
 }
 
@@ -285,7 +286,7 @@ async function dispatchTranscriptionSubmit(
   headers: Record<string, string>,
   audioUrl: string,
   bytes: Uint8Array | undefined,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   // Upload hop (STT-005): a bytes part is uploaded first to obtain a URL the
@@ -306,20 +307,12 @@ async function dispatchTranscriptionSubmit(
     );
     const uploadText = await uploadResp.text();
     if (!uploadResp.ok) {
-      throw new APIError(
-        uploadResp.status,
-        uploadText,
-        uploadResp.status === 429 || uploadResp.status >= 500,
-      );
+      throw apiErrorFromReply(PROVIDERS[via.name], uploadResp.status, uploadResp.headers, uploadText);
     }
     const up = JSON.parse(uploadText) as Record<string, unknown>;
     audioURL = lookupHandleField(up, "upload_url");
     if (!audioURL) {
-      throw new APIError(
-        0,
-        "transcription upload: response carried no upload_url",
-        false,
-      );
+      throw new APIError({ provider: via.name, statusCode: 0, message: "transcription upload: response carried no upload_url" });
     }
   }
 
@@ -333,11 +326,7 @@ async function dispatchTranscriptionSubmit(
   const raw = JSON.parse(submitText) as Record<string, unknown>;
   const id = lookupHandleField(raw, tcCfg.submitHandleField);
   if (!id) {
-    throw new APIError(
-      0,
-      `transcription submit: empty handle field ${tcCfg.submitHandleField}`,
-      false,
-    );
+    throw new APIError({ provider: via.name, statusCode: 0, message: `transcription submit: empty handle field ${tcCfg.submitHandleField}` });
   }
   return id;
 }
@@ -428,11 +417,7 @@ export async function transcriptionTranscribe(
     );
     const respText = await resp.text();
     if (!resp.ok) {
-      throw new APIError(
-        resp.status,
-        respText,
-        resp.status === 429 || resp.status >= 500,
-      );
+      throw apiErrorFromReply(cfg, resp.status, resp.headers, respText);
     }
     const raw = JSON.parse(respText) as Record<string, unknown>;
     const result = transcriptionResultFromOpenAI(raw);
@@ -533,6 +518,7 @@ function audioExtForMime(mime: string): string {
 // result decode is wire-shape-keyed (STT-005); the submit/poll/status facts are
 // config. Mirror of go/transcription.go transcriptionResult.
 function transcriptionResult(
+  provider: string,
   tcCfg: TranscriptionDef,
   raw: Record<string, unknown>,
 ): TranscriptionResponse {
@@ -542,18 +528,10 @@ function transcriptionResult(
     case "TranscriptionOpenAI":
       // OpenAI is synchronous (Transcribe); it is never polled, so the async
       // poll-result path is unreachable for it. Defensive throw.
-      throw new APIError(
-        0,
-        "transcription: TranscriptionOpenAI is synchronous and has no poll-result extraction",
-        false,
-      );
+      throw new APIError({ provider, statusCode: 0, message: "transcription: TranscriptionOpenAI is synchronous and has no poll-result extraction" });
     default: {
       const _exhaustive: never = tcCfg.wireShape;
-      throw new APIError(
-        0,
-        `transcription: unsupported wire shape ${String(_exhaustive)}`,
-        false,
-      );
+      throw new APIError({ provider, statusCode: 0, message: `transcription: unsupported wire shape ${String(_exhaustive)}` });
     }
   }
 }
@@ -642,7 +620,7 @@ async function postJson(
   url: string,
   body: Record<string, unknown>,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -658,11 +636,7 @@ async function postJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }
@@ -670,17 +644,13 @@ async function postJson(
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }

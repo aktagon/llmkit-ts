@@ -1263,7 +1263,7 @@ export async function executeRequest(
   body: Record<string, unknown>,
   options: SendOptions,
   contentHeaders: Record<string, string>,
-): Promise<{ status: number; ok: boolean; text: string }> {
+): Promise<{ status: number; ok: boolean; headers: Headers; text: string }> {
   const baseUrl = baseUrlOverride(provider) || cfg.baseUrl;
   const url = buildUrl(baseUrl + requestPath(cfg, model), provider, cfg);
   const jsonBody = writeJson(body);
@@ -1308,7 +1308,7 @@ export async function executeRequest(
     signal: options.signal,
   }, provider.timeoutMs, provider.fetch);
   const text = await httpResp.text();
-  return { status: httpResp.status, ok: httpResp.ok, text };
+  return { status: httpResp.status, ok: httpResp.ok, headers: httpResp.headers, text };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { ontologyCapabilities } from "./catalogue.ts";
-import { APIError } from "./errors.ts";
+import { APIError, type APIErrorInit } from "./errors.ts";
 import { Capabilities } from "./types.ts";
 
 // lookupModel finds modelId in one capability's compiled catalogue (ADR-102
@@ -69,7 +69,18 @@ export function withHint(err: unknown, hint: string): unknown {
   if (!hint || !(err instanceof APIError) || (err.statusCode !== 400 && err.statusCode !== 422)) {
     return err;
   }
-  const hinted = new APIError(err.statusCode, err.message, err.retryable, hint);
+  const init: APIErrorInit = {
+    provider: err.provider,
+    statusCode: err.statusCode,
+    message: err.message,
+    retryable: err.retryable,
+    body: err.body,
+    hint,
+  };
+  if (err.type !== undefined) init.type = err.type;
+  if (err.reason !== undefined) init.reason = err.reason;
+  if (err.retryAfterMs !== undefined) init.retryAfterMs = err.retryAfterMs;
+  const hinted = new APIError(init);
   hinted.cause = err;
   hinted.stack = err.stack;
   return hinted;

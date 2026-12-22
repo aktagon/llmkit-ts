@@ -18,6 +18,7 @@ import { APIError, ValidationError } from "./errors.ts";
 import { checkPartKinds, hasPart } from "./part_kinds.ts";
 import { partsCarry, selectRequestVariant } from "./request_variant.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { extractIntPath, optIntPath } from "./paths.ts";
 import { decodeCost } from "./response.ts";
 import { buildAuthHeaders } from "./request.ts";
@@ -168,11 +169,7 @@ export async function generateImage(
 
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        respText,
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
     }
 
     const raw = JSON.parse(respText) as unknown;
@@ -195,10 +192,10 @@ export async function generateImage(
         break;
       case "VertexPredictions":
         // No runtime parses VertexPredictions (Vertex Imagen removed, BUG-101).
-        throw new APIError(0, `image: unsupported response shape ${imgCfg.responseShape}`, false);
+        throw new APIError({ provider: provider.name, statusCode: 0, message: `image: unsupported response shape ${imgCfg.responseShape}` });
       default: {
         const _exhaustive: never = imgCfg.responseShape;
-        throw new APIError(0, `image: unsupported response shape ${String(_exhaustive)}`, false);
+        throw new APIError({ provider: provider.name, statusCode: 0, message: `image: unsupported response shape ${String(_exhaustive)}` });
       }
     }
     if (options.raw) result.raw = raw;
