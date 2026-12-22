@@ -176,6 +176,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the marker in the message, and no models. Before, the listing asked
   for the same pages without end.
 
+### Security
+
+- **BREAKING — the default client refuses a redirect to another origin.**
+  When you set no function with `httpClient`, the SDK follows a redirect only
+  when the target has the same scheme, host and port as the request that was
+  redirected. A redirect to any other origin rejects with a `TypeError` that
+  names the redirect status and the target's origin. Before, the runtime's
+  `fetch` followed the redirect. It removes `Authorization` and cookies on
+  another origin, and keeps every other header, so a key in `x-api-key` or
+  `x-goog-api-key` reached the other host (seen with Bun 1.4.4 and Node 26).
+  A base URL that redirects to another host, for example from `http` to
+  `https`, now fails: set the final address as the base URL. The SDK stops
+  after 10 redirects. Where the runtime does not show the target of a
+  redirect, every redirect is refused. To get the old behaviour, supply the
+  runtime's own function: `.httpClient(fetch)`. A function you supply keeps its own
+  redirect policy.
+
 ## [4.4.0] — 2026-12-22
 
 ### Added

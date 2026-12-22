@@ -36,7 +36,8 @@ export interface Provider {
   timeoutMs?: number;
   /**
    * The function that sends this provider's requests (Client.httpClient).
-   * Unset means the runtime's global fetch. A job handle keeps the Provider
+   * Unset means the runtime's global fetch, with a redirect followed only on
+   * the origin it came from. A job handle keeps the Provider
    * of the client that returned it, so its polls use the same function. A
    * Provider built by hand, for example to resume a handle from a saved job
    * id, uses the global fetch unless this field is set on it.

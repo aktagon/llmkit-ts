@@ -25,7 +25,7 @@ import { APIError, ValidationError, VideoDeleteError } from "../errors.ts";
 import { checkPartKinds, hasPart } from "../part_kinds.ts";
 import type { CarriedInput, RequestVariant } from "../providers/image_gen.ts";
 import { selectRequestVariant } from "../request_variant.ts";
-import { sendHTTP, baseUrlOverride } from "../http.ts";
+import { sendHTTP, baseUrlOverride, sameOrigin } from "../http.ts";
 import { apiErrorFromReply } from "../error_reply.ts";
 import { sleep } from "../job.ts";
 import { buildAuthHeaders } from "../request.ts";
@@ -1223,10 +1223,10 @@ function pathEscapeSegment(s: string): string {
 /**
  * sameOriginHeaders returns `headers` when `targetUrl` has the same origin
  * (scheme, host and port) as `calledUrl`, the URL the SDK just requested, and
- * no headers otherwise. `headers` carries the API key, and `targetUrl` comes
- * from a provider reply, so a reply that names another host must not receive
- * the key (BUG-128). A `targetUrl` that is not an absolute http or https URL
- * gets no headers. URL.origin lowercases the host and drops a default port.
+ * no headers otherwise (sameOrigin in http.ts). `headers` carries the API
+ * key, and `targetUrl` comes from a provider reply, so a reply that names
+ * another host must not receive the key (BUG-128). A `targetUrl` that is not
+ * an absolute http or https URL gets no headers.
  * Exported for the unit test only; the tag keeps it out of the published
  * type declarations.
  * @internal
@@ -1236,16 +1236,7 @@ export function sameOriginHeaders(
   targetUrl: string,
   headers: Record<string, string>,
 ): Record<string, string> {
-  let called: URL;
-  let target: URL;
-  try {
-    called = new URL(calledUrl);
-    target = new URL(targetUrl);
-  } catch {
-    return {};
-  }
-  if (target.protocol !== "http:" && target.protocol !== "https:") return {};
-  return target.origin === called.origin ? headers : {};
+  return sameOrigin(calledUrl, targetUrl) ? headers : {};
 }
 
 // downloadVideoBytes fetches the finished video for download-delivery providers

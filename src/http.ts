@@ -19,6 +19,32 @@ export function baseUrlOverride(provider: { baseUrl?: string }): string {
   return (provider.baseUrl ?? "").replace(/\/+$/, "");
 }
 
+/**
+ * sameOrigin reports whether `targetUrl` is an absolute http or https URL
+ * with the same origin (scheme, host and port) as `calledUrl`. URL.origin
+ * lowercases the host and drops a default port. A URL that does not parse is
+ * never the same origin.
+ *
+ * It is the one origin rule of the SDK, used in two places. A URL that a
+ * provider's reply names gets the provider's auth headers only on the origin
+ * the SDK just called (sameOriginHeaders in builders/video.ts, BUG-128). The
+ * default client follows a redirect only to the origin of the request that
+ * was redirected (fetchOnOrigin, ADR-112 Amendment 1).
+ * @internal
+ */
+export function sameOrigin(calledUrl: string, targetUrl: string): boolean {
+  let called: URL;
+  let target: URL;
+  try {
+    called = new URL(calledUrl);
+    target = new URL(targetUrl);
+  } catch {
+    return false;
+  }
+  if (target.protocol !== "http:" && target.protocol !== "https:") return false;
+  return target.origin === called.origin;
+}
+
 // Statuses that must not carry a body; new Response() throws on them.
 const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
 
@@ -76,15 +102,82 @@ async function fetchRedacted(
     }
   }
   try {
-    return await fetch(url, init);
+    return await fetchOnOrigin(url, init);
   } catch (err) {
     throw redactFetchError(err);
   }
 }
 
+// The redirect statuses of the fetch standard.
+const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
+// The same limit Go's net/http and reqwest apply by default.
+const MAX_REDIRECTS = 10;
+// Headers that describe a body. They are removed when a redirect drops it.
+const BODY_HEADERS = ["content-encoding", "content-language", "content-location", "content-type", "content-length"];
+
+// fetchOnOrigin is the default client (ADR-112 Amendment 1): the global
+// fetch, which follows a redirect only when the target has the origin of the
+// request that was redirected (sameOrigin). Each hop is compared with the hop
+// before it, so no hop leaves the origin of the request before it.
+//
+// The runtime's own redirect following drops Authorization and cookies on a
+// change of origin and keeps every other header, so a custom key header such
+// as x-api-key would reach the other host (observed with Bun 1.4.4 and Node
+// 26). fetch therefore runs with redirect "manual" and this function follows
+// each hop: 303, and 301 or 302 on a POST, become a GET with no body; 307 and
+// 308 repeat the method and the body.
+//
+// A redirect to another origin rejects with a TypeError, the class fetch
+// rejects with for a network failure. The message names the status and the
+// target's origin. It never holds the target's path or query, or a header.
+// A function the caller supplies (Client.httpClient) does not come here.
+async function fetchOnOrigin(url: string, init: RequestInit): Promise<Response> {
+  let current = url;
+  let hop: RequestInit = { ...init, redirect: "manual" };
+  for (let followed = 0; ; followed++) {
+    const resp = await fetch(current, hop);
+    if (resp.type === "opaqueredirect") {
+      // A browser hides the status and the target of a manual redirect, so
+      // the origin cannot be compared.
+      throw new TypeError(
+        "redirect refused: the runtime does not show where the redirect leads; " +
+          "supply a fetch function with Client.httpClient to follow it",
+      );
+    }
+    const location = REDIRECT_STATUS.has(resp.status) ? resp.headers.get("location") : null;
+    if (location === null) return resp;
+    await resp.body?.cancel();
+    if (followed >= MAX_REDIRECTS) {
+      throw new TypeError(`stopped after ${MAX_REDIRECTS} redirects`);
+    }
+    let target: URL;
+    try {
+      target = new URL(location, current);
+    } catch {
+      throw new TypeError(`redirect refused: status ${resp.status} names a location that is not a URL`);
+    }
+    if (!sameOrigin(current, target.href)) {
+      throw new TypeError(
+        `redirect refused: status ${resp.status} names another origin (${target.protocol}//${target.host}); ` +
+          "llmkit's default client follows a redirect only on the origin it called",
+      );
+    }
+    const method = (hop.method ?? "GET").toUpperCase();
+    const toGet =
+      resp.status === 303 ? method !== "GET" && method !== "HEAD" : resp.status !== 307 && resp.status !== 308 && method === "POST";
+    if (toGet) {
+      const headers = new Headers(hop.headers);
+      for (const name of BODY_HEADERS) headers.delete(name);
+      hop = { ...hop, method: "GET", body: undefined, headers };
+    }
+    current = target.href;
+  }
+}
+
 // sendHTTP sends one provider request. `fetchFn` is the function the caller
 // supplied with Client.httpClient (Provider.fetch); when unset the request
-// goes to the global fetch. Either way the function receives `init` with the
+// goes to the global fetch, which then follows a redirect only on the origin
+// it called (fetchOnOrigin). Either way the function receives `init` with the
 // timeout's signal composed with the caller's, so both reach it unchanged.
 export async function sendHTTP(
   url: string,
