@@ -206,10 +206,12 @@ async function fetchList(
   if (veto) throw veto;
 
   let cursor = "";
+  const sent = new Set<string>();
   const records: ParsedModelRecord[] = [];
   let caught: unknown = null;
   try {
     for (;;) {
+      sent.add(cursor);
       const reqUrl = listPageUrl(scoped.target, pcfg, cfg, cursor);
       const page = await fetchCataloguePage(
         reqUrl,
@@ -221,6 +223,12 @@ async function fetchList(
       );
       records.push(...page.records);
       if (!page.nextCursor) break;
+      // A marker already sent would fetch a page already read, without end.
+      if (sent.has(page.nextCursor)) {
+        throw new ErrModelsUnavailable(
+          `llmkit: provider models endpoint unavailable: the provider repeated the page marker ${JSON.stringify(page.nextCursor)}`,
+        );
+      }
       cursor = page.nextCursor;
     }
   } catch (err) {
