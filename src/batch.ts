@@ -24,6 +24,7 @@ import {
 import { firePost, firePre } from "./middleware.ts";
 import type { Event } from "./providers/middleware.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import {
   classifyByConfig,
   nonEmptyValues,
@@ -169,16 +170,12 @@ export async function submitBatch(
     );
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        respText,
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
     }
     const raw: unknown = JSON.parse(respText);
     const id = extractPath(raw, bc.lifecycle.responseIdPath);
     if (!id) {
-      throw new APIError(0, "batch create: empty batch ID", false);
+      throw new APIError({ provider: cfg.name, statusCode: 0, message: "batch create: empty batch ID" });
     }
     firePost(options.middleware, {
       ...baseEvent,
@@ -206,7 +203,7 @@ export async function waitBatch(
   options: BatchOptions = {},
 ): Promise<PromptResponse[]> {
   const adapter = newBatchAdapter(handle, options);
-  return pollJob<PromptResponse[]>(adapter, options.signal);
+  return pollJob<PromptResponse[]>(handle.provider.name, adapter, options.signal);
 }
 
 // pollBatch performs exactly ONE provider round-trip and returns the normalized
@@ -281,11 +278,7 @@ function newBatchAdapter(
   }
   const bc = batchConfig(handle.provider.name);
   if (!bc || !bc.lifecycle) {
-    throw new APIError(
-      0,
-      `batch polling not available for ${handle.provider.name}`,
-      false,
-    );
+    throw new APIError({ provider: cfg.name, statusCode: 0, message: `batch polling not available for ${handle.provider.name}` });
   }
 
   const base = baseUrlOverride(handle.provider) || cfg.baseUrl;
@@ -353,11 +346,7 @@ async function fetchBatchResults(
     sources.push(await fetchText(fileUrl, headers, handle.provider, signal));
   }
   if (sources.length === 0) {
-    throw new APIError(
-      0,
-      `batch results: no result source for ${handle.provider.name} batch ${handle.id}`,
-      false,
-    );
+    throw new APIError({ provider: handle.provider.name, statusCode: 0, message: `batch results: no result source for ${handle.provider.name} batch ${handle.id}` });
   }
   const count = batchRequestCount(status, bc.requestCountPaths);
   return parseBatchResults(handle.provider.name, sources, bc, raw, count);
@@ -451,7 +440,7 @@ async function uploadBatchFile(
   jsonl: Uint8Array,
   bc: BatchDef,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const form = new FormData();
@@ -466,16 +455,12 @@ async function uploadBatchFile(
   );
   const text = await httpResp.text();
   if (!httpResp.ok) {
-    throw new APIError(
-      httpResp.status,
-      text,
-      httpResp.status === 429 || httpResp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], httpResp.status, httpResp.headers, text);
   }
   const raw: unknown = JSON.parse(text);
   const id = extractPath(raw, "id");
   if (!id) {
-    throw new APIError(0, "batch file upload: empty file ID", false);
+    throw new APIError({ provider: via.name, statusCode: 0, message: "batch file upload: empty file ID" });
   }
   return id;
 }
@@ -646,17 +631,13 @@ function batchRequestIndex(id: string): number | undefined {
 async function fetchText(
   url: string,
   headers: Record<string, string>,
-  via: Pick<Provider, "timeoutMs" | "fetch">,
+  via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw new APIError(
-      resp.status,
-      text,
-      resp.status === 429 || resp.status >= 500,
-    );
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
   }
   return text;
 }

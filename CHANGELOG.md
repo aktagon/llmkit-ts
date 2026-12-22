@@ -59,6 +59,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   followed by the options: `batch(["a", "b"], { signal })`. The form with
   separate arguments, `batch("a", "b")`, works as before.
 
+- **`APIError` has five new fields.** `provider` is the provider's name.
+  `body` is the reply body as received. `type` and `reason` are the
+  provider's error type and error reason, present when the reply carried
+  them. `retryAfterMs` is the wait the reply named before a retry, in
+  milliseconds. It is read from the `retry-after-ms` header, then from
+  `retry-after`, which holds seconds or an HTTP date. The property is absent
+  when the reply named no wait, and `0` when the reply said to retry now.
+  Go, TypeScript and Rust report the same fields.
+
+  ```ts
+  try {
+    await client.text.prompt("Which berth is free?");
+  } catch (err) {
+    if (err instanceof APIError && err.retryable) {
+      const waitMs = err.retryAfterMs ?? 2000;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+  ```
+
+- **Every call type reports the same `APIError`.** Chat, stream, agent,
+  batch, cache, image, music, speech, transcription, video and upload build
+  the error for a failed reply in one place, so each carries every field
+  above.
+- **A failed models call keeps the provider's reply.** `ErrModelsUnavailable`
+  and `ErrModelsScope` now have a `cause`: the `APIError` for the reply, with
+  its `message`, `body` and `retryAfterMs`.
+
+### Changed
+
+- **BREAKING — the `APIError` constructor takes one object.** The four
+  positional arguments are replaced by an object with named fields.
+  `provider`, `statusCode` and `message` are required. The new exported type
+  is `APIErrorInit`.
+
+  ```ts
+  // Before
+  new APIError(429, "rate limited", true);
+  new APIError(400, "Unsupported request", false, "catalogue: veo-3 lists no last frame");
+
+  // After
+  new APIError({ provider: "anthropic", statusCode: 429, message: "rate limited", retryable: true });
+  new APIError({
+    provider: "google",
+    statusCode: 400,
+    message: "Unsupported request",
+    hint: "catalogue: veo-3 lists no last frame",
+  });
+  ```
+
+- **BREAKING — `APIError.message` is the provider's message text, and the
+  reply body moves to `APIError.body`.** Before, `message` held the whole
+  reply body. Now `message` holds the text the provider put in its error
+  reply, and the new `body` field holds the reply body as received. When no
+  message text can be read, for example when the body is not JSON, `message`
+  is the body as before. `message` still ends with `; ` and the hint when
+  the error has a hint. `body` is `""` for an error with no reply body.
+
+  ```ts
+  // Before
+  try {
+    await client.text.prompt("Which berth is free?");
+  } catch (err) {
+    if (err instanceof APIError) {
+      const reply = JSON.parse(err.message);
+      console.log(reply.error.message);
+    }
+  }
+
+  // After
+  try {
+    await client.text.prompt("Which berth is free?");
+  } catch (err) {
+    if (err instanceof APIError) {
+      console.log(err.message); // the provider's message text
+      const reply = JSON.parse(err.body); // the reply body as received
+    }
+  }
+  ```
+
+  `body` is not an enumerable property, so `console.log(err)` and
+  `JSON.stringify(err)` do not print it. A reply body can repeat parts of the
+  request. Read `err.body` when you need it.
+
+- **BREAKING — `APIError.retryable` follows the provider's own answer.** When
+  the provider's reply carries a header that says whether to retry, that
+  value is used. Anthropic sends `x-should-retry`. A 429 reply with
+  `x-should-retry: false`, such as a spend limit, now has `retryable` false;
+  before, it was true. Without such a header the rule is unchanged:
+  `retryable` is true for status 429 and for 500 and above. No source change
+  is needed.
+
 ### Security
 
 - **The video download sends the API key only to the provider it polled.** `VideoHandle.wait` downloads the finished video from the

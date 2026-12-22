@@ -180,6 +180,7 @@ export async function pollOnce<T>(
 // stored state. A provider-reported failure throws an APIError carrying the
 // "<noun> failed: <msg>" surface; the backstop throws PollTimeoutError (POLL-008).
 export async function pollJob<T>(
+  provider: string,
   adapter: JobAdapter<T>,
   signal?: AbortSignal,
 ): Promise<T> {
@@ -194,7 +195,7 @@ export async function pollJob<T>(
       return st.result as T;
     }
     if (st.state === "failed") {
-      throw new APIError(0, jobFailedMessage(lc.noun, st.cause!), false);
+      throw new APIError({ provider, statusCode: 0, message: jobFailedMessage(lc.noun, st.cause!) });
     }
     // Still running: fire the deadline backstop, then sleep (abort-aware).
     if (deadline > 0 && performance.now() > deadline) {

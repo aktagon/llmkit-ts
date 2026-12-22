@@ -24,6 +24,7 @@ import type { Provider, SpeechLine, SpeechSpeaker } from "./types.ts";
 export type { AudioData, SpeechResponse } from "./structs.ts";
 import type { AudioData, SpeechResponse } from "./structs.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { catalogueHint, fallbackMime, lookupModel, statedFalseBlocks, withHint } from "./model_lookup.ts";
 
 /**
@@ -82,11 +83,7 @@ export async function generateSpeech(
     // we cannot text-decode + JSON.parse unconditionally.
     const respBytes = new Uint8Array(await httpResp.arrayBuffer());
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        new TextDecoder().decode(respBytes),
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(prepared.cfg, httpResp.status, httpResp.headers, new TextDecoder().decode(respBytes));
     }
 
     const result = parseSpeechResponse(
@@ -221,7 +218,7 @@ function dispatchSpeechHTTP(
       break;
     default: {
       const _exhaustive: never = sgCfg.wireShape;
-      throw new APIError(0, `speech: unsupported wire shape ${String(_exhaustive)}`, false);
+      throw new APIError({ provider: cfg.name, statusCode: 0, message: `speech: unsupported wire shape ${String(_exhaustive)}` });
     }
   }
   return { url, body };
@@ -432,18 +429,10 @@ function parseSpeechResponse(
         audioContent?: unknown;
       };
     } catch (err) {
-      throw new APIError(
-        200,
-        `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-        false,
-      );
+      throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
     }
     if (typeof root.audioContent !== "string" || !root.audioContent) {
-      throw new APIError(
-        200,
-        `${providerName} speech response: missing or empty audioContent`,
-        false,
-      );
+      throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: missing or empty audioContent` });
     }
     try {
       audio = {
@@ -451,14 +440,10 @@ function parseSpeechResponse(
         bytes: base64ToBytes(root.audioContent),
       };
     } catch (err) {
-      throw new APIError(
-        200,
-        `${providerName} speech response: invalid base64 in audioContent: ${err instanceof Error ? err.message : String(err)}`,
-        false,
-      );
+      throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: invalid base64 in audioContent: ${err instanceof Error ? err.message : String(err)}` });
     }
   } else {
-    throw new APIError(0, `speech: unsupported audio encoding ${audioEncoding}`, false);
+    throw new APIError({ provider: providerName, statusCode: 0, message: `speech: unsupported audio encoding ${audioEncoding}` });
   }
   return {
     audio,
@@ -508,29 +493,17 @@ function parseInteractionStepsAudio(
   try {
     root = JSON.parse(new TextDecoder().decode(body)) as { steps?: unknown };
   } catch (err) {
-    throw new APIError(
-      200,
-      `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-      false,
-    );
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
   }
   const last = lastInteractionOutputItem(root, "audio");
   if (typeof last?.data !== "string" || !last.data) {
-    throw new APIError(
-      200,
-      `${providerName} speech response: no audio item in steps[model_output].content`,
-      false,
-    );
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: no audio item in steps[model_output].content` });
   }
   let bytes: Uint8Array;
   try {
     bytes = base64ToBytes(last.data);
   } catch (err) {
-    throw new APIError(
-      200,
-      `${providerName} speech response: invalid base64 in audio data: ${err instanceof Error ? err.message : String(err)}`,
-      false,
-    );
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: invalid base64 in audio data: ${err instanceof Error ? err.message : String(err)}` });
   }
   const mimeType =
     typeof last.mime_type === "string" && last.mime_type ? last.mime_type : fallbackMime;
@@ -561,23 +534,19 @@ function parseHexEnvelopeAudio(
   try {
     root = JSON.parse(new TextDecoder().decode(body)) as typeof root;
   } catch (err) {
-    throw new APIError(
-      200,
-      `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-      false,
-    );
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
   }
   const code = root.base_resp?.status_code;
   if (typeof code === "number" && code !== 0) {
     const msg = typeof root.base_resp?.status_msg === "string" ? root.base_resp.status_msg : "";
-    throw new APIError(200, `${providerName}: ${msg} (base_resp.status_code ${code})`, false);
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName}: ${msg} (base_resp.status_code ${code})` });
   }
   const hex = root.data?.audio;
   if (typeof hex !== "string" || !hex) {
-    throw new APIError(200, `${providerName} speech response: missing or empty data.audio`, false);
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: missing or empty data.audio` });
   }
   if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) {
-    throw new APIError(200, `${providerName} speech response: invalid hex in data.audio`, false);
+    throw new APIError({ provider: providerName, statusCode: 200, message: `${providerName} speech response: invalid hex in data.audio` });
   }
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);

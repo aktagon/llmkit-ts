@@ -24,6 +24,7 @@ import type { Part } from "./image.ts";
 export type { AudioData, MusicResponse } from "./structs.ts";
 import type { AudioData, MusicResponse } from "./structs.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { extractPath } from "./paths.ts";
 import { fallbackMime, lookupModel } from "./model_lookup.ts";
 
@@ -83,11 +84,7 @@ export async function generateMusic(
 
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        respText,
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(prepared.cfg, httpResp.status, httpResp.headers, respText);
     }
 
     const raw = JSON.parse(respText) as unknown;
@@ -234,7 +231,7 @@ function dispatchMusicHTTP(
     }
     default: {
       const _exhaustive: never = mgCfg.wireShape;
-      throw new APIError(0, `music: unsupported wire shape ${String(_exhaustive)}`, false);
+      throw new APIError({ provider: cfg.name, statusCode: 0, message: `music: unsupported wire shape ${String(_exhaustive)}` });
     }
   }
 }
@@ -360,7 +357,7 @@ export function parseMusicResponse(
       return parseGeminiMusicResponse(raw, fallbackMime, cfg);
     default: {
       const _exhaustive: never = wireShape;
-      throw new APIError(0, `music: unsupported wire shape ${String(_exhaustive)}`, false);
+      throw new APIError({ provider: cfg.name, statusCode: 0, message: `music: unsupported wire shape ${String(_exhaustive)}` });
     }
   }
 }

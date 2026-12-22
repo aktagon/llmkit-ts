@@ -67,7 +67,7 @@ export { Capabilities } from "./types.ts";
 export type { Capability } from "./types.ts";
 export { APIError, ValidationError, PollTimeoutError, VideoDeleteError, StreamError } from "./errors.ts";
 // StreamError.kind (ADR-111 TRB-006).
-export type { StreamErrorKind } from "./errors.ts";
+export type { APIErrorInit, StreamErrorKind } from "./errors.ts";
 // Symmetric response codec (ADR-076): the keyless, IO-free pair that translates
 // a provider response body to the canonical Response and back. decodeResponse
 // is the same reader the send paths call (SYM-004); encodeResponse is its

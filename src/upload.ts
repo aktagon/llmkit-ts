@@ -7,6 +7,7 @@ import { firePost, firePre } from "./middleware.ts";
 import type { Event, MiddlewareFn } from "./providers/middleware.ts";
 import type { File as LLMFile, Provider } from "./types.ts";
 import { sendHTTP, baseUrlOverride } from "./http.ts";
+import { apiErrorFromReply } from "./error_reply.ts";
 import { encodeMultipart, type MultipartField } from "./multipart.ts";
 
 export interface UploadOptions {
@@ -89,22 +90,14 @@ export async function uploadFile(
     }, provider.timeoutMs, provider.fetch);
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw new APIError(
-        httpResp.status,
-        respText,
-        httpResp.status === 429 || httpResp.status >= 500,
-      );
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
     }
 
     let raw: unknown;
     try {
       raw = JSON.parse(respText);
     } catch {
-      throw new APIError(
-        httpResp.status,
-        "upload: invalid JSON response",
-        false,
-      );
+      throw new APIError({ provider: cfg.name, statusCode: httpResp.status, message: "upload: invalid JSON response" });
     }
 
     const result: LLMFile = {
