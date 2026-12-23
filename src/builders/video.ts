@@ -1638,13 +1638,16 @@ async function deleteText(
   return text;
 }
 
+// fetchBytes is the video download GET. It is the one request that follows
+// a redirect to another origin with the default client; the other origin
+// gets no headers (sendHTTP dropHeadersOffOrigin).
 async function fetchBytes(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
+  const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch, true);
   if (!resp.ok) {
     const text = await resp.text();
     throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);

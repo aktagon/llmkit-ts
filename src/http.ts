@@ -29,7 +29,8 @@ export function baseUrlOverride(provider: { baseUrl?: string }): string {
  * provider's reply names gets the provider's auth headers only on the origin
  * the SDK just called (sameOriginHeaders in builders/video.ts, BUG-128). The
  * default client follows a redirect only to the origin of the request that
- * was redirected (fetchOnOrigin, ADR-112 Amendment 1).
+ * was redirected, and the video download keeps its headers only on a hop to
+ * the same origin (fetchOnOrigin, ADR-112 Amendment 1).
  * @internal
  */
 export function sameOrigin(calledUrl: string, targetUrl: string): boolean {
@@ -93,6 +94,7 @@ async function fetchRedacted(
   url: string,
   init: RequestInit,
   fetchFn: FetchFunction | undefined,
+  dropHeadersOffOrigin: boolean,
 ): Promise<Response> {
   if (fetchFn) {
     try {
@@ -102,7 +104,7 @@ async function fetchRedacted(
     }
   }
   try {
-    return await fetchOnOrigin(url, init);
+    return await fetchOnOrigin(url, init, dropHeadersOffOrigin);
   } catch (err) {
     throw redactFetchError(err);
   }
@@ -130,8 +132,14 @@ const BODY_HEADERS = ["content-encoding", "content-language", "content-location"
 // A redirect to another origin rejects with a TypeError, the class fetch
 // rejects with for a network failure. The message names the status and the
 // target's origin. It never holds the target's path or query, or a header.
+//
+// The video download step sets dropHeadersOffOrigin, and no other call does
+// (ADR-112 Amendment 1, HTTP-012). A provider may redirect a download to a
+// storage host on purpose, so that redirect is followed. The hop that leaves
+// the origin and every later hop go out with no request header, also a hop
+// that returns to the first origin.
 // A function the caller supplies (Client.httpClient) does not come here.
-async function fetchOnOrigin(url: string, init: RequestInit): Promise<Response> {
+async function fetchOnOrigin(url: string, init: RequestInit, dropHeadersOffOrigin: boolean): Promise<Response> {
   let current = url;
   let hop: RequestInit = { ...init, redirect: "manual" };
   for (let followed = 0; ; followed++) {
@@ -157,10 +165,13 @@ async function fetchOnOrigin(url: string, init: RequestInit): Promise<Response> 
       throw new TypeError(`redirect refused: status ${resp.status} names a location that is not a URL`);
     }
     if (!sameOrigin(current, target.href)) {
-      throw new TypeError(
-        `redirect refused: status ${resp.status} names another origin (${target.protocol}//${target.host}); ` +
-          "llmkit's default client follows a redirect only on the origin it called",
-      );
+      if (!dropHeadersOffOrigin) {
+        throw new TypeError(
+          `redirect refused: status ${resp.status} names another origin (${target.protocol}//${target.host}); ` +
+            "llmkit's default client follows a redirect only on the origin it called",
+        );
+      }
+      hop = { ...hop, headers: undefined };
     }
     const method = (hop.method ?? "GET").toUpperCase();
     const toGet =
@@ -179,14 +190,18 @@ async function fetchOnOrigin(url: string, init: RequestInit): Promise<Response> 
 // goes to the global fetch, which then follows a redirect only on the origin
 // it called (fetchOnOrigin). Either way the function receives `init` with the
 // timeout's signal composed with the caller's, so both reach it unchanged.
+// `dropHeadersOffOrigin` is for the video download step only: the default
+// client then follows a redirect to another origin and sends no headers
+// there (fetchOnOrigin).
 export async function sendHTTP(
   url: string,
   init: RequestInit,
   timeoutMs: number | undefined,
   fetchFn?: FetchFunction,
+  dropHeadersOffOrigin = false,
 ): Promise<Response> {
   const ms = timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  if (ms <= 0) return fetchRedacted(url, init, fetchFn);
+  if (ms <= 0) return fetchRedacted(url, init, fetchFn, dropHeadersOffOrigin);
 
   const ctl = new AbortController();
   const signal = init.signal ? AbortSignal.any([init.signal, ctl.signal]) : ctl.signal;
@@ -207,7 +222,7 @@ export async function sendHTTP(
   arm();
   let resp: Response;
   try {
-    resp = await fetchRedacted(url, { ...init, signal }, fetchFn);
+    resp = await fetchRedacted(url, { ...init, signal }, fetchFn, dropHeadersOffOrigin);
   } finally {
     disarm();
   }
