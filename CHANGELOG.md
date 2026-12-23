@@ -191,7 +191,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after 10 redirects. Where the runtime does not show the target of a
   redirect, every redirect is refused. To get the old behaviour, supply the
   runtime's own function: `.httpClient(fetch)`. A function you supply keeps its own
-  redirect policy.
+  redirect policy. A video download follows a redirect to another host and
+  sends no key or custom header there.
 
 ## [4.4.0] — 2026-12-22
 
