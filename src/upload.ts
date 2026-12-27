@@ -90,7 +90,7 @@ export async function uploadFile(
     }, provider.timeoutMs, provider.fetch);
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText, "upload");
     }
 
     let raw: unknown;

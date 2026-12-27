@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`APIError.step` names the request that failed.** A video, transcription
+  or batch job and a file upload can send more than one kind of request. A
+  video `wait()`, for example, sends a status check, then for some providers
+  a file lookup, a download and a delete. An `APIError` from such a call now
+  says which request the provider rejected. `step` is a `CallStep`:
+  `"submit"`, `"upload"`, `"poll"`, `"file_retrieve"`, `"download"`,
+  `"delete"` or `"cancel"`. No call of the TypeScript SDK sends a cancel
+  request today.
+
+  ```ts
+  if (err instanceof APIError && err.statusCode === 404) {
+    if (err.step === "poll") {
+      // the job is gone
+    } else if (err.step === "download") {
+      // check the status again
+    } else {
+      // a step this code does not know
+    }
+  }
+  ```
+
+  - `step` is absent for every other call, such as a chat prompt, an image or
+    a synchronous transcription.
+  - One request of a batch submit carries no step: the request that creates
+    a prompt cache before the batch is sent.
+  - Only an `APIError` from a provider's reply has a step. A network error and
+    a timeout name none.
+  - A later minor version may add values, so branch with a default. A `never`
+    exhaustiveness check over `CallStep` stops compiling when a value is
+    added, until it handles the new value. The steps one call can return may
+    change too: a provider can gain or lose a request.
+  - Like `body`, `step` is not enumerable: `JSON.stringify(err)`,
+    `Object.keys(err)` and `console.log(err)` give what they gave before.
+    `message` is unchanged.
+  - `new APIError({ ..., step: "download" })` builds one, for a test.
+
 ## [5.0.0] — 2026-12-27
 
 ### Added

@@ -13,7 +13,7 @@
 // a handle via `new TranscriptionHandle(id, provider)`.
 
 import { PROVIDERS } from "../providers/providers.ts";
-import type { ProviderSpec } from "../providers/providers.ts";
+import type { CallStep, ProviderSpec } from "../providers/providers.ts";
 import {
   type TranscriptionDef,
   transcriptionConfig,
@@ -130,7 +130,7 @@ class TranscriptionJobAdapter implements JobAdapter<TranscriptionResponse> {
   }
 
   async poll(signal?: AbortSignal): Promise<PollBody> {
-    const text = await fetchText(this.pollUrl, this.headers, this.via, signal);
+    const text = await fetchText(this.pollUrl, this.headers, this.via, "poll", signal);
     return new PollBody(JSON.parse(text) as Record<string, unknown>);
   }
 
@@ -307,7 +307,7 @@ async function dispatchTranscriptionSubmit(
     );
     const uploadText = await uploadResp.text();
     if (!uploadResp.ok) {
-      throw apiErrorFromReply(PROVIDERS[via.name], uploadResp.status, uploadResp.headers, uploadText);
+      throw apiErrorFromReply(PROVIDERS[via.name], uploadResp.status, uploadResp.headers, uploadText, "upload");
     }
     const up = JSON.parse(uploadText) as Record<string, unknown>;
     audioURL = lookupHandleField(up, "upload_url");
@@ -321,6 +321,7 @@ async function dispatchTranscriptionSubmit(
     { audio_url: audioURL },
     headers,
     via,
+    "submit",
     signal,
   );
   const raw = JSON.parse(submitText) as Record<string, unknown>;
@@ -621,6 +622,7 @@ async function postJson(
   body: Record<string, unknown>,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -636,7 +638,7 @@ async function postJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -645,12 +647,13 @@ async function fetchText(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }

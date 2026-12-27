@@ -1,5 +1,5 @@
 import { writeJson } from "./json_text.ts";
-import { PROVIDERS, type ProviderSpec } from "./providers/providers.ts";
+import { PROVIDERS, type CallStep, type ProviderSpec } from "./providers/providers.ts";
 import {
   BATCH_REQUEST_ID_PREFIX,
   BATCH_SLOT_ERROR,
@@ -170,7 +170,7 @@ export async function submitBatch(
     );
     const respText = await httpResp.text();
     if (!httpResp.ok) {
-      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText);
+      throw apiErrorFromReply(cfg, httpResp.status, httpResp.headers, respText, "submit");
     }
     const raw: unknown = JSON.parse(respText);
     const id = extractPath(raw, bc.lifecycle.responseIdPath);
@@ -238,7 +238,7 @@ class BatchJobAdapter implements JobAdapter<PromptResponse[]> {
   }
 
   async poll(signal?: AbortSignal): Promise<PollBody> {
-    const text = await fetchText(this.pollUrl, this.headers, this.handle.provider, signal);
+    const text = await fetchText(this.pollUrl, this.headers, this.handle.provider, "poll", signal);
     return new PollBody(JSON.parse(text) as Record<string, unknown>);
   }
 
@@ -330,20 +330,20 @@ async function fetchBatchResults(
   let status = finalStatus;
   if ((status === undefined || status === null) && needsStatus) {
     const pollUrl = base + lc.createEndpoint + "/" + handle.id;
-    status = JSON.parse(await fetchText(pollUrl, headers, handle.provider, signal)) as unknown;
+    status = JSON.parse(await fetchText(pollUrl, headers, handle.provider, "poll", signal)) as unknown;
   }
 
   const sources: string[] = [];
   if (lc.resultEndpoint) {
     const url = base + lc.resultEndpoint.replace("{id}", handle.id);
-    sources.push(await fetchText(url, headers, handle.provider, signal));
+    sources.push(await fetchText(url, headers, handle.provider, "download", signal));
   }
   for (const idPath of [lc.resultFileIdPath, lc.errorFileIdPath]) {
     if (!idPath) continue;
     const fileId = extractPath(status, idPath);
     if (!fileId) continue;
     const fileUrl = base + lc.fileContentEndpoint.replace("{id}", fileId);
-    sources.push(await fetchText(fileUrl, headers, handle.provider, signal));
+    sources.push(await fetchText(fileUrl, headers, handle.provider, "download", signal));
   }
   if (sources.length === 0) {
     throw new APIError({ provider: handle.provider.name, statusCode: 0, message: `batch results: no result source for ${handle.provider.name} batch ${handle.id}` });
@@ -455,7 +455,7 @@ async function uploadBatchFile(
   );
   const text = await httpResp.text();
   if (!httpResp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], httpResp.status, httpResp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], httpResp.status, httpResp.headers, text, "upload");
   }
   const raw: unknown = JSON.parse(text);
   const id = extractPath(raw, "id");
@@ -632,12 +632,13 @@ async function fetchText(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }

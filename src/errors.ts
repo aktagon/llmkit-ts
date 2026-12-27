@@ -1,3 +1,4 @@
+import type { CallStep } from "./providers/providers.ts";
 import type { VideoResponse } from "./structs.ts";
 
 /** The fields an `APIError` is built from. */
@@ -24,6 +25,8 @@ export interface APIErrorInit {
    * frame". Set only on a 400 or 422 reply.
    */
   hint?: string;
+  /** The request the error answers, for a request of a job or file call. */
+  step?: CallStep;
 }
 
 /**
@@ -42,6 +45,22 @@ export interface APIErrorInit {
  * print it: a reply body can repeat parts of the request. `retryAfterMs` is
  * absent when the reply named no wait, and 0 when the reply said to retry
  * now.
+ *
+ * `step` names the request the error answers when the call can send more
+ * than one kind of request: a video, transcription or batch job, or a file
+ * upload. A video `wait()`, for example, sends a status check, then for some
+ * providers a file lookup, a download and a delete. It is absent for every
+ * other call, such as a chat prompt. Like `body` it is not enumerable. A
+ * later minor version may add values, so branch with a default; a `never`
+ * exhaustiveness check stops compiling when a value is added. The set of
+ * steps one call can return is not fixed: a provider can gain or lose a
+ * request.
+ *
+ *   if (err instanceof APIError && err.statusCode === 404) {
+ *     if (err.step === "poll") { ... }          // the job is gone
+ *     else if (err.step === "download") { ... } // check the status again
+ *     else { ... }                              // a step this code does not know
+ *   }
  */
 export class APIError extends Error {
   readonly provider: string;
@@ -52,6 +71,7 @@ export class APIError extends Error {
   declare readonly reason?: string;
   declare readonly retryAfterMs?: number;
   declare readonly hint?: string;
+  declare readonly step?: CallStep;
 
   constructor(init: APIErrorInit) {
     super(init.hint ? `${init.message}; ${init.hint}` : init.message);
@@ -64,6 +84,7 @@ export class APIError extends Error {
     if (init.reason !== undefined) this.reason = init.reason;
     if (init.retryAfterMs !== undefined) this.retryAfterMs = init.retryAfterMs;
     if (init.hint !== undefined) this.hint = init.hint;
+    if (init.step !== undefined) Object.defineProperty(this, "step", { value: init.step, enumerable: false });
   }
 }
 
