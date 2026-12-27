@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Object.keys(err)` and `console.log(err)` give what they gave before.
     `message` is unchanged.
   - `new APIError({ ..., step: "download" })` builds one, for a test.
+  - A failed delete arrives as a `VideoDeleteError`, which holds the video;
+    the `APIError` with `step` `"delete"` is its `cause`.
 
 ## [5.0.0] — 2026-12-27
 
