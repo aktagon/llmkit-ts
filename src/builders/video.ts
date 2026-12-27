@@ -14,7 +14,7 @@
 // works with a hand-built Provider.
 
 import { PROVIDERS } from "../providers/providers.ts";
-import type { ProviderSpec } from "../providers/providers.ts";
+import type { CallStep, ProviderSpec } from "../providers/providers.ts";
 import {
   type VideoGenDef,
   type VideoModelDef,
@@ -166,10 +166,10 @@ export class VideoHandle {
         throw new APIError({ provider: this.provider.name, statusCode: 0, message: `video poll: timed out waiting for ${this.id}` });
       }
       const respText = sigV4
-        ? await sigV4Get(pollUrl, this.provider, cfg, signal)
+        ? await sigV4Get(pollUrl, this.provider, cfg, "poll", signal)
         : vertexPoll
-          ? await postJsonText(pollUrl, vertexPollBody, headers, this.provider, signal)
-          : await fetchText(pollUrl, headers, this.provider, signal);
+          ? await postJsonText(pollUrl, vertexPollBody, headers, this.provider, "poll", signal)
+          : await fetchText(pollUrl, headers, this.provider, "poll", signal);
       const raw = JSON.parse(respText) as unknown;
       const result = parseVideoPoll(vgCfg, cfg, raw);
       if (result) {
@@ -199,7 +199,7 @@ export class VideoHandle {
         if (vgCfg.deleteEndpoint !== "" && !this.keepStored) {
           const deleteUrl = videoPollURL(vgCfg.deleteEndpoint, base, this.id);
           try {
-            await deleteText(deleteUrl, headers, this.provider, signal);
+            await deleteText(deleteUrl, headers, this.provider, "delete", signal);
           } catch (err) {
             throw new VideoDeleteError(this.id, finalResult, err);
           }
@@ -241,8 +241,8 @@ export async function videoSubmit(
     // does not apply. Region/secret/session come from the AWS env vars.
     const respText =
       cfg.authScheme === "SigV4"
-        ? await sigV4PostJson(wire.url, wire.body, provider, cfg, call?.signal)
-        : await postJson(wire.url, wire.body, wire.headers, provider, call?.signal);
+        ? await sigV4PostJson(wire.url, wire.body, provider, cfg, "submit", call?.signal)
+        : await postJson(wire.url, wire.body, wire.headers, provider, "submit", call?.signal);
     const requestId = readVideoHandle(cfg.name, respText, vgCfg);
     firePost(b._middleware as MiddlewareFn[], {
       ...baseEvent,
@@ -1093,7 +1093,7 @@ async function resolveVideoFile(
     throw new APIError({ provider: via.name, statusCode: 0, message: "video file hop: terminal poll carried no file_id" });
   }
   const fileUrl = base + vgCfg.fileEndpoint.replace("{file_id}", fileId);
-  const fileText = await fetchText(fileUrl, headers, via, signal);
+  const fileText = await fetchText(fileUrl, headers, via, "file_retrieve", signal);
   const fileRaw = JSON.parse(fileText) as unknown;
   return videoResultFromMinimaxFile(vgCfg, fileRaw);
 }
@@ -1260,6 +1260,7 @@ async function downloadVideoBytes(
       video.url,
       sameOriginHeaders(pollUrl, video.url, headers),
       provider,
+      "download",
       signal,
     );
     video.url = "";
@@ -1559,6 +1560,7 @@ async function postJson(
   jsonBody: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1574,7 +1576,7 @@ async function postJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -1587,6 +1589,7 @@ async function postJsonText(
   jsonBody: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(
@@ -1602,7 +1605,7 @@ async function postJsonText(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -1611,12 +1614,13 @@ async function fetchText(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -1628,12 +1632,13 @@ async function deleteText(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const resp = await sendHTTP(url, { method: "DELETE", headers, signal }, via.timeoutMs, via.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -1645,12 +1650,13 @@ async function fetchBytes(
   url: string,
   headers: Record<string, string>,
   via: Pick<Provider, "name" | "timeoutMs" | "fetch">,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   const resp = await sendHTTP(url, { headers, signal }, via.timeoutMs, via.fetch, true);
   if (!resp.ok) {
     const text = await resp.text();
-    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text);
+    throw apiErrorFromReply(PROVIDERS[via.name], resp.status, resp.headers, text, step);
   }
   return new Uint8Array(await resp.arrayBuffer());
 }
@@ -1664,6 +1670,7 @@ async function sigV4PostJson(
   jsonBody: string,
   provider: Provider,
   cfg: ProviderSpec,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const { signSigV4 } = await import("../sigv4.ts");
@@ -1691,7 +1698,7 @@ async function sigV4PostJson(
   );
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(cfg, resp.status, resp.headers, text);
+    throw apiErrorFromReply(cfg, resp.status, resp.headers, text, step);
   }
   return text;
 }
@@ -1701,6 +1708,7 @@ async function sigV4Get(
   url: string,
   provider: Provider,
   cfg: ProviderSpec,
+  step: CallStep,
   signal?: AbortSignal,
 ): Promise<string> {
   const { signSigV4 } = await import("../sigv4.ts");
@@ -1720,7 +1728,7 @@ async function sigV4Get(
   const resp = await sendHTTP(url, { method: "GET", headers, signal }, provider.timeoutMs, provider.fetch);
   const text = await resp.text();
   if (!resp.ok) {
-    throw apiErrorFromReply(cfg, resp.status, resp.headers, text);
+    throw apiErrorFromReply(cfg, resp.status, resp.headers, text, step);
   }
   return text;
 }

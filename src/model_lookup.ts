@@ -80,6 +80,7 @@ export function withHint(err: unknown, hint: string): unknown {
   if (err.type !== undefined) init.type = err.type;
   if (err.reason !== undefined) init.reason = err.reason;
   if (err.retryAfterMs !== undefined) init.retryAfterMs = err.retryAfterMs;
+  if (err.step !== undefined) init.step = err.step;
   const hinted = new APIError(init);
   hinted.cause = err;
   hinted.stack = err.stack;

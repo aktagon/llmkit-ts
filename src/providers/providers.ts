@@ -201,6 +201,22 @@ export function wireShapeFinishReasons(chatWireShape: string): readonly FinishRe
   return WIRE_SHAPE_FINISH_REASONS[chatWireShape] ?? [];
 }
 
+/**
+ * CallStep says which request of a job or file call an API error answers
+ * (ADR-113 Amendment 1). APIError.step holds one; it is absent when the
+ * error names no step. A later minor version may add values, so a caller
+ * that branches on a CallStep needs a default branch.
+ *
+ * - cancel: The request that asks the provider to cancel a job.
+ * - delete: The request that deletes a job the provider stores.
+ * - download: The request that fetches a result: a video's bytes or a batch's result lines.
+ * - file_retrieve: The request that looks up the file a finished job names, before its content is fetched.
+ * - poll: The request that reads a job's status.
+ * - submit: The request that creates a job: a video job, a transcription job or a batch.
+ * - upload: The request that sends bytes to the provider: a file, a batch input file or the audio of a transcription.
+ */
+export type CallStep = "cancel" | "delete" | "download" | "file_retrieve" | "poll" | "submit" | "upload";
+
 const WIRE_SHAPE_FINISH_REASON_FALLBACKS: Readonly<
   Partial<Record<string, Readonly<Partial<Record<FinishReason, string>>>>>
 > = {

@@ -5,7 +5,7 @@
 import { currentTimeMs } from "./clock.ts";
 import { APIError, type APIErrorInit } from "./errors.ts";
 import { extractRaw } from "./paths.ts";
-import type { ProviderSpec } from "./providers/providers.ts";
+import type { CallStep, ProviderSpec } from "./providers/providers.ts";
 
 /** The provider facts apiErrorFromReply reads. */
 export type ErrorReplySpec = Pick<
@@ -21,13 +21,16 @@ export type ErrorReplySpec = Pick<
  * as the message, for example `HTTP 502`. The body is never the message,
  * because the message is printed. `retryable` is the reply's value for the provider's
  * retryable header when it is `true` or `false`, and otherwise true for 429
- * and for 500 and above. `retryAfterMs` is read by parseRetryAfterMs.
+ * and for 500 and above. `retryAfterMs` is read by parseRetryAfterMs. `step`
+ * is the request the reply answers, for a request of a job or file call; a
+ * call that is none, such as a chat prompt, passes none.
  */
 export function apiErrorFromReply(
   cfg: ErrorReplySpec,
   status: number,
   headers: Headers,
   body: string,
+  step?: CallStep,
 ): APIError {
   const init: APIErrorInit = {
     provider: cfg.name,
@@ -60,6 +63,7 @@ export function apiErrorFromReply(
 
   const retryAfterMs = parseRetryAfterMs(headers);
   if (retryAfterMs !== undefined) init.retryAfterMs = retryAfterMs;
+  if (step !== undefined) init.step = step;
 
   return new APIError(init);
 }
